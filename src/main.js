@@ -191,6 +191,10 @@ function getFeatureEmbedUrl(videoUrl, isMuted) {
    next iframe loads. The iframe is replaced, never re-pointed: changing an
    iframe's src adds a browser-history entry, so scrolling would otherwise break
    the Back button. Leaving the screen also turns that player's audio back off.
+
+   Where pre-warming is on (see "Player pre-warming" below), a player that
+   leaves the screen is paused instead of removed, so it keeps its buffer and
+   resumes where it stopped; the lazy behaviour above stays as the fallback.
    --------------------------------------------------------------------------- */
 
 const ambientPlayers = new Map(); // container element -> project
@@ -255,17 +259,50 @@ function loadAmbientPlayer(element) {
     );
   });
   element.prepend(frame);
+  if (keepsPlayers) trackPlayer(element, frame, project);
+}
+
+function resetAmbientAudio(element) {
+  if (element.dataset.muted !== "false") return;
+  element.dataset.muted = "true";
+  const toggle = element.querySelector(".feature-audio-toggle");
+  if (toggle) updateAudioToggle(toggle, ambientPlayers.get(element), true);
 }
 
 function unloadAmbientPlayer(element) {
   window.clearTimeout(posterTimers.get(element));
   element.classList.remove("is-playing");
-  element.querySelector("iframe")?.remove();
-  if (element.dataset.muted === "false") {
-    element.dataset.muted = "true";
-    const toggle = element.querySelector(".feature-audio-toggle");
-    if (toggle) updateAudioToggle(toggle, ambientPlayers.get(element), true);
+  const frame = element.querySelector("iframe");
+  if (frame) untrackPlayer(frame);
+  frame?.remove();
+  resetAmbientAudio(element);
+}
+
+const onScreenPlayers = new Set();
+
+function showAmbientPlayer(element) {
+  onScreenPlayers.add(element);
+  if (element.querySelector("iframe")) {
+    setPlayerWanted(element, "play");
+  } else {
+    playerWanted.set(element, "play");
+    loadAmbientPlayer(element);
   }
+}
+
+function hideAmbientPlayer(element) {
+  onScreenPlayers.delete(element);
+  const frame = element.querySelector("iframe");
+  if (!keepsPlayers || !frame) {
+    unloadAmbientPlayer(element);
+    return;
+  }
+  // Pause in place: the buffer and playback position survive for the return.
+  if (element.dataset.muted === "false") {
+    setPlayerMuted(frame, ambientPlayers.get(element), true);
+    resetAmbientAudio(element);
+  }
+  setPlayerWanted(element, "pause");
 }
 
 const ambientObserver = new IntersectionObserver(
@@ -274,13 +311,396 @@ const ambientObserver = new IntersectionObserver(
       // While the modal is open the page is scroll-locked; the expanded video
       // owns playback and closeVideo() restores its source player.
       if (modal.open) return;
-      if (isIntersecting) loadAmbientPlayer(target);
-      else unloadAmbientPlayer(target);
+      if (isIntersecting) showAmbientPlayer(target);
+      else hideAmbientPlayer(target);
     });
+    if (prewarm.mode === "ahead") enforceLivePlayerCap();
   },
   // Start loading a little before a player scrolls into view.
   { rootMargin: "250px 0px" }
 );
+
+/* ---------------------------------------------------------------------------
+   Player pre-warming
+   The featured players, the hero and the Shorts are embeds (Vimeo, YouTube),
+   so the page cannot fetch "the first N seconds" itself: each player streams
+   adaptive segments from signed URLs and decides its own buffer. What the page
+   can control is when a player exists and whether it plays. So, once the page
+   has finished loading, players that are not on screen yet are created one at
+   a time; as soon as one starts it is rewound to 0 and paused, and the next
+   one starts only when its buffer reaches WARM_BUFFER_SECONDS (or after
+   WARM_TIMEOUT). Paused players keep their buffer, so scrolling to one starts
+   it immediately, and scrolling away pauses it where it is.
+
+   Desktop ("all") warms every player in page order. Touch devices ("ahead")
+   warm only the next PLAYERS_AHEAD players below the viewport and keep at most
+   MAX_LIVE_PLAYERS iframes, dropping the farthest (which then lazy-load again).
+   Everything else — iOS/iPadOS, browsers it has not been verified in, Data
+   Saver, slow connections — keeps the original lazy loading unchanged.
+   Players are driven through the providers' postMessage APIs (no SDK).
+   --------------------------------------------------------------------------- */
+
+const WARM_BUFFER_SECONDS = 8;
+const WARM_TIMEOUT = 12000;
+const WARM_GAP = 400;
+const PLAYERS_AHEAD = 2;
+const MAX_LIVE_PLAYERS = 4;
+const PLAYER_ORIGINS = ["https://player.vimeo.com", "https://www.youtube-nocookie.com"];
+
+function isConstrainedConnection() {
+  const connection = navigator.connection;
+  if (connection?.saveData) return true;
+  if (["slow-2g", "2g", "3g"].includes(connection?.effectiveType)) return true;
+  return window.matchMedia("(prefers-reduced-data: reduce)").matches;
+}
+
+function getPrewarmMode() {
+  const isAppleTouch =
+    /iP(hone|ad|od)/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  // Verified in Chromium only (navigator.userAgentData is Chromium-only).
+  if (isAppleTouch || !navigator.userAgentData || isConstrainedConnection()) return "off";
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches ? "all" : "ahead";
+}
+
+const prewarm = { mode: getPrewarmMode(), started: false, active: null, timer: 0 };
+// Pausing instead of removing is part of the same strategy, so it follows it.
+const keepsPlayers = prewarm.mode !== "off";
+
+const trackedPlayers = new Map(); // iframe -> state reported by the player
+const playerWanted = new WeakMap(); // container element -> "play" | "pause"
+
+function trackPlayer(element, frame, project) {
+  const state = {
+    element,
+    provider: getVideoProvider(project.video) === "youtube" ? "youtube" : "vimeo",
+    heard: false,
+    paused: null,
+    playing: false,
+    attempts: 0,
+    time: 0,
+    buffered: 0,
+    duration: 0,
+    lastCommand: 0,
+    poll: 0,
+    handshake: 0,
+  };
+  trackedPlayers.set(frame, state);
+  if (!playerWanted.has(element)) playerWanted.set(element, "play");
+  frame.addEventListener("load", () => {
+    if (state.provider === "youtube") {
+      // YouTube reports state only after this handshake; retried until it answers.
+      let tries = 0;
+      const listen = () => {
+        if (state.heard || !trackedPlayers.has(frame) || tries++ > 20) return;
+        frame.contentWindow?.postMessage(
+          JSON.stringify({ event: "listening", id: 1, channel: "widget" }),
+          "https://www.youtube-nocookie.com"
+        );
+        state.handshake = window.setTimeout(listen, 750);
+      };
+      listen();
+    }
+    reconcilePlayer(frame, state);
+  });
+}
+
+function untrackPlayer(frame) {
+  const state = trackedPlayers.get(frame);
+  if (!state) return;
+  window.clearTimeout(state.poll);
+  window.clearTimeout(state.handshake);
+  trackedPlayers.delete(frame);
+  if (prewarm.active?.frame === frame) finishWarmStep();
+}
+
+function sendPlayerCommand(frame, state, command, value) {
+  const target = frame.contentWindow;
+  if (!target) return;
+  if (state.provider === "youtube") {
+    const func = { play: "playVideo", pause: "pauseVideo", seek: "seekTo" }[command];
+    const args = command === "seek" ? [value, true] : [];
+    target.postMessage(
+      JSON.stringify({ event: "command", func, args }),
+      "https://www.youtube-nocookie.com"
+    );
+    return;
+  }
+  const message =
+    command === "seek"
+      ? { method: "setCurrentTime", value }
+      : command === "poll"
+        ? { method: value }
+        : { method: command };
+  target.postMessage(JSON.stringify(message), "https://player.vimeo.com");
+}
+
+function setPlayerWanted(element, wanted) {
+  playerWanted.set(element, wanted);
+  const frame = element.querySelector("iframe");
+  const state = frame && trackedPlayers.get(frame);
+  if (!state) return;
+  // Sent at once rather than only when the reported state differs: a player
+  // can report "paused" while it is in fact playing (Vimeo, after an unmuted
+  // reload), and reconcilePlayer() keeps checking until it really is.
+  state.attempts = 0;
+  state.lastCommand = performance.now();
+  sendPlayerCommand(frame, state, wanted);
+  if (state.element.dataset.muted !== "false") {
+    setPlayerMuted(frame, ambientPlayers.get(state.element), true);
+  }
+  reconcilePlayer(frame, state);
+}
+
+// Brings the player to the wanted play/pause state. Commands sent before a
+// player is ready are dropped by the provider, so this repeats (throttled)
+// until the player itself reports the wanted state.
+function reconcilePlayer(frame, state) {
+  // The expanded modal owns a player it has borrowed (and its audio).
+  if (activeLoopingVideo?.movedFrame === frame) return;
+  const wantsPause = playerWanted.get(state.element) === "pause";
+  const settled = state.paused === wantsPause;
+  if (settled) state.attempts = 0;
+  // A player that never answers is left alone after ~10 s instead of being
+  // messaged forever; any later report or wanted-state change retries.
+  const givenUp = state.attempts > 20;
+  const now = performance.now();
+  if (!settled && !givenUp && now - state.lastCommand > 400) {
+    state.lastCommand = now;
+    state.attempts += 1;
+    sendPlayerCommand(frame, state, wantsPause ? "pause" : "play");
+    // A player meant to be silent is told so again with every retry.
+    if (state.element.dataset.muted !== "false") {
+      setPlayerMuted(frame, ambientPlayers.get(state.element), true);
+    }
+  }
+  // Checked again shortly while unsettled or while this player is being warmed.
+  // Vimeo answers questions rather than pushing state, so it is asked here;
+  // YouTube pushes its state once the handshake has been answered.
+  const warming = prewarm.active?.frame === frame;
+  window.clearTimeout(state.poll);
+  if ((!settled && !givenUp) || warming) {
+    state.poll = window.setTimeout(() => {
+      if (!trackedPlayers.has(frame)) return;
+      if (state.provider === "vimeo") {
+        // getCurrentTime is always asked: a clock that moves is the proof of
+        // playing (see readPlayerMessage).
+        const questions = warming
+          ? ["getPaused", "getCurrentTime", "getBuffered", "getDuration"]
+          : ["getPaused", "getCurrentTime"];
+        questions.forEach((method) => sendPlayerCommand(frame, state, "poll", method));
+      }
+      reconcilePlayer(frame, state);
+    }, 500);
+  }
+}
+
+function readPlayerMessage(state, data) {
+  state.heard = true;
+  if (state.provider === "vimeo") {
+    const { method, value, event } = data;
+    // Asked in this order, so getPaused's answer arrives just before the
+    // time's: "paused" only counts while the clock is not moving.
+    if (method === "getPaused") state.reportedPaused = Boolean(value);
+    if (method === "getCurrentTime" && typeof value === "number") {
+      const advancing = state.heardTime && value !== state.time;
+      if (value > 0) state.playing = true;
+      state.time = value;
+      state.heardTime = true;
+      state.paused = advancing ? false : (state.reportedPaused ?? null);
+    }
+    if (method === "getDuration" && typeof value === "number") state.duration = value;
+    if (method === "getBuffered" && Array.isArray(value)) {
+      state.buffered = value.reduce((end, range) => Math.max(end, range[1] ?? 0), 0);
+    }
+    return;
+  }
+  const info = data.info;
+  if (!info || typeof info !== "object") return;
+  if (typeof info.currentTime === "number") state.time = info.currentTime;
+  if (typeof info.duration === "number" && info.duration > 0) state.duration = info.duration;
+  if (typeof info.videoLoadedFraction === "number" && state.duration) {
+    state.buffered = info.videoLoadedFraction * state.duration;
+  }
+  // 1 playing; 2 paused, -1 unstarted, 5 cued all mean "not playing".
+  // 3 (buffering) is left out: it occurs both while starting and mid-play.
+  if (info.playerState === 1) {
+    state.paused = false;
+    state.playing = true;
+  } else if ([2, -1, 5].includes(info.playerState)) {
+    state.paused = true;
+  }
+}
+
+window.addEventListener("message", (event) => {
+  if (!PLAYER_ORIGINS.includes(event.origin)) return;
+  for (const [frame, state] of trackedPlayers) {
+    if (frame.contentWindow !== event.source) continue;
+    let data = event.data;
+    if (typeof data === "string") {
+      try {
+        data = JSON.parse(data);
+      } catch {
+        return;
+      }
+    }
+    if (!data || typeof data !== "object") return;
+    const before = state.paused;
+    readPlayerMessage(state, data);
+    if (state.paused !== before) state.attempts = 0; // its state moved: retry
+    if (prewarm.active?.frame === frame) checkWarmStep();
+    reconcilePlayer(frame, state);
+    return;
+  }
+});
+
+function playerOrder() {
+  return [...ambientPlayers.keys()]
+    .filter((element) => element.isConnected)
+    .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+}
+
+// How far a player is from being seen: rows below the viewport, plus Shorts
+// that sit beyond the edge of their horizontal rail.
+function distanceAhead(element) {
+  const rect = element.getBoundingClientRect();
+  const below = Math.max(0, rect.top - window.innerHeight);
+  const aside = Math.max(0, rect.left - window.innerWidth, -rect.right);
+  return { passed: rect.bottom < 0, distance: below + aside };
+}
+
+function nextPlayerToWarm() {
+  const waiting = (element) =>
+    !element.querySelector("iframe") && !onScreenPlayers.has(element);
+  if (prewarm.mode === "all") return playerOrder().find(waiting) ?? null;
+
+  const ahead = playerOrder()
+    .filter((element) => !onScreenPlayers.has(element))
+    .map((element) => ({ element, ...distanceAhead(element) }))
+    .filter(({ passed }) => !passed)
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, PLAYERS_AHEAD);
+  return ahead.find(({ element }) => waiting(element))?.element ?? null;
+}
+
+function canWarmNow() {
+  return (
+    prewarm.started &&
+    prewarm.mode !== "off" &&
+    !prewarm.active &&
+    !document.hidden &&
+    !modal.open &&
+    !isConstrainedConnection()
+  );
+}
+
+function scheduleWarmStep(delay = WARM_GAP) {
+  window.clearTimeout(prewarm.timer);
+  prewarm.timer = window.setTimeout(() => {
+    const idle = window.requestIdleCallback ?? ((callback) => window.setTimeout(callback, 1));
+    idle(warmNextPlayer, { timeout: 1500 });
+  }, delay);
+}
+
+function warmNextPlayer() {
+  if (!canWarmNow()) return;
+  const element = nextPlayerToWarm();
+  if (!element) return;
+  // Autoplay is left to start on the provider's own path, then paused below.
+  playerWanted.set(element, "play");
+  loadAmbientPlayer(element);
+  const frame = element.querySelector("iframe");
+  if (!frame) return;
+  prewarm.active = {
+    element,
+    frame,
+    rewound: false,
+    deadline: window.setTimeout(finishWarmStep, WARM_TIMEOUT),
+  };
+  if (prewarm.mode === "ahead") enforceLivePlayerCap();
+}
+
+// Called on every report from the player being warmed.
+function checkWarmStep() {
+  const active = prewarm.active;
+  const state = active && trackedPlayers.get(active.frame);
+  if (!state) return;
+  // Autoplay has really started (frames advancing): back to the first frame.
+  // Pausing any earlier can cancel the provider's autoplay before it buffers.
+  // The player keeps filling its buffer while paused.
+  if (!active.rewound && state.playing) {
+    active.rewound = true;
+    if (!onScreenPlayers.has(active.element)) {
+      playerWanted.set(active.element, "pause");
+      sendPlayerCommand(active.frame, state, "pause");
+      sendPlayerCommand(active.frame, state, "seek", 0);
+      state.lastCommand = performance.now();
+    }
+  }
+  const target = state.duration
+    ? Math.min(WARM_BUFFER_SECONDS, state.duration - 0.5)
+    : WARM_BUFFER_SECONDS;
+  if (active.rewound && state.buffered >= target) finishWarmStep();
+}
+
+function finishWarmStep() {
+  const active = prewarm.active;
+  if (!active) return;
+  window.clearTimeout(active.deadline);
+  prewarm.active = null;
+  // Timed out before playing: it must not start later while off screen.
+  if (!active.rewound && !onScreenPlayers.has(active.element)) {
+    setPlayerWanted(active.element, "pause");
+  }
+  scheduleWarmStep();
+}
+
+// Touch devices only: the farthest paused players are dropped back to the
+// lazy-loading state so at most MAX_LIVE_PLAYERS iframes exist.
+function enforceLivePlayerCap() {
+  const live = playerOrder().filter((element) => element.querySelector("iframe"));
+  if (live.length <= MAX_LIVE_PLAYERS) return;
+  live
+    .filter(
+      (element) =>
+        !onScreenPlayers.has(element) &&
+        prewarm.active?.element !== element &&
+        activeLoopingVideo?.sourceElement !== element
+    )
+    .map((element) => {
+      const rect = element.getBoundingClientRect();
+      const distance = Math.max(rect.top - window.innerHeight, -rect.bottom, 0) +
+        Math.max(0, rect.left - window.innerWidth, -rect.right);
+      return { element, distance };
+    })
+    .sort((a, b) => b.distance - a.distance)
+    .slice(0, live.length - MAX_LIVE_PLAYERS)
+    .forEach(({ element }) => unloadAmbientPlayer(element));
+}
+
+if (prewarm.mode !== "off") {
+  const start = () => {
+    prewarm.started = true;
+    scheduleWarmStep(1000);
+  };
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start, { once: true });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) scheduleWarmStep();
+  });
+  if (prewarm.mode === "ahead") {
+    let scrollTimer = 0;
+    const onScroll = () => {
+      window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => scheduleWarmStep(0), 250);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    document
+      .querySelectorAll(".shorts-video-list")
+      .forEach((list) => list.addEventListener("scroll", onScroll, { passive: true }));
+  }
+}
 
 function registerAmbientPlayer(element, project) {
   ambientPlayers.set(element, project);
@@ -365,7 +785,10 @@ function switchFeatureProject(featureElement, project) {
   function commit() {
     if (switchCovers.get(featureElement) !== state) return;
     switchCovers.delete(featureElement);
-    const wasLive = Boolean(featureElement.querySelector("iframe"));
+    // Live means on screen: with pre-warming, off-screen players keep iframes.
+    const wasLive = keepsPlayers
+      ? onScreenPlayers.has(featureElement)
+      : Boolean(featureElement.querySelector("iframe"));
 
     // Same unload path as scrolling away: removes the iframe and resets audio.
     unloadAmbientPlayer(featureElement);
@@ -379,7 +802,12 @@ function switchFeatureProject(featureElement, project) {
     const toggle = featureElement.querySelector(".feature-audio-toggle");
     if (toggle) updateAudioToggle(toggle, project, true);
 
-    if (wasLive) loadAmbientPlayer(featureElement);
+    if (wasLive) {
+      playerWanted.set(featureElement, "play");
+      loadAmbientPlayer(featureElement);
+    } else if (keepsPlayers) {
+      scheduleWarmStep();
+    }
   }
 
   function reveal() {
@@ -651,7 +1079,9 @@ function updateAmbientVideoSource(sourceElement, project, isMuted) {
 
   window.clearTimeout(posterTimers.get(sourceElement));
   sourceElement.classList.remove("is-playing");
-  sourceElement.querySelector("iframe").remove();
+  const oldFrame = sourceElement.querySelector("iframe");
+  untrackPlayer(oldFrame);
+  oldFrame.remove();
   loadAmbientPlayer(sourceElement);
 }
 
@@ -1161,6 +1591,7 @@ function closeVideo(onClosed) {
       updateAmbientVideoSource(sourceElement, project, sourceMuted);
     }
     document.body.classList.remove("modal-open");
+    if (keepsPlayers) scheduleWarmStep();
     if (typeof onClosed === "function") onClosed();
   }
 
