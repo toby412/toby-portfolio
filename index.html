@@ -185,8 +185,9 @@
         <div class="section-shell">
           <h2 class="sr-only" id="work-title">Work</h2>
 
-          <!-- Unified video showcase: one featured player + a secondary rail per category.
-               Shared styles live under .video-showcase in src/styles.css. -->
+          <!-- Video showcase: one featured player + a centred thumbnail selector
+               (Brand & Commercial, Films & Documentary). Shared styles live under
+               .video-showcase / .video-showcase--selector in src/styles.css. -->
           <div class="work-category reveal">
             <div class="category-heading category-heading--showcase">
               <p class="eyebrow">Commercial Content</p>
@@ -195,7 +196,7 @@
                 High-impact commercial productions crafted for brands and campaigns.
               </p>
             </div>
-            <div class="video-showcase">
+            <div class="video-showcase video-showcase--selector">
               <div class="showcase-feature" data-feature="commercial-03">
                 <div class="showcase-feature-controls">
                   <button
@@ -214,28 +215,20 @@
                 </div>
               </div>
 
-              <div class="showcase-secondary-panel">
-                <div class="showcase-more" aria-hidden="true">
-                  <span>More</span>
-                  <svg viewBox="0 0 172 24" fill="none">
-                    <path d="M1 12h166M157 3l9 9-9 9"></path>
-                  </svg>
+              <!-- Thumbnail selector: filled by main.js from projects.json. -->
+              <div
+                class="showcase-selector"
+                data-category="Commercial"
+                role="group"
+                aria-label="Choose a Brand and Commercial video"
+              ></div>
+
+              <div class="selector-caption" aria-live="polite">
+                <div class="selector-caption-text">
+                  <p class="selector-caption-title"></p>
+                  <p class="selector-caption-meta"></p>
                 </div>
-                <div class="showcase-secondary-shell">
-                  <button class="carousel-arrow carousel-arrow--previous" type="button" aria-label="Previous commercial project" aria-controls="commercial-secondary">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-                  </button>
-                  <div
-                    class="showcase-secondary"
-                    id="commercial-secondary"
-                    aria-label="More Brand and Commercial videos"
-                    data-category="Commercial"
-                    data-exclude="commercial-03"
-                  ></div>
-                  <button class="carousel-arrow carousel-arrow--next" type="button" aria-label="Next commercial project" aria-controls="commercial-secondary">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
-                  </button>
-                </div>
+                <p class="selector-counter" aria-hidden="true"></p>
               </div>
             </div>
           </div>
@@ -259,7 +252,7 @@
                 Cinematic productions for brands, documentaries, and creative projects.
               </p>
             </div>
-            <div class="video-showcase">
+            <div class="video-showcase video-showcase--selector">
               <div class="showcase-feature" data-feature="documentary-01">
                 <div class="showcase-feature-controls">
                   <button
@@ -278,28 +271,20 @@
                 </div>
               </div>
 
-              <div class="showcase-secondary-panel">
-                <div class="showcase-more" aria-hidden="true">
-                  <span>More</span>
-                  <svg viewBox="0 0 172 24" fill="none">
-                    <path d="M1 12h166M157 3l9 9-9 9"></path>
-                  </svg>
+              <!-- Thumbnail selector: filled by main.js from projects.json. -->
+              <div
+                class="showcase-selector"
+                data-category="Documentary"
+                role="group"
+                aria-label="Choose a Films and Documentary video"
+              ></div>
+
+              <div class="selector-caption" aria-live="polite">
+                <div class="selector-caption-text">
+                  <p class="selector-caption-title"></p>
+                  <p class="selector-caption-meta"></p>
                 </div>
-                <div class="showcase-secondary-shell">
-                  <button class="carousel-arrow carousel-arrow--previous" type="button" aria-label="Previous film project" aria-controls="films-secondary">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-                  </button>
-                  <div
-                    class="showcase-secondary"
-                    id="films-secondary"
-                    aria-label="More Films and Documentary videos"
-                    data-category="Documentary"
-                    data-exclude="documentary-01"
-                  ></div>
-                  <button class="carousel-arrow carousel-arrow--next" type="button" aria-label="Next film project" aria-controls="films-secondary">
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
-                  </button>
-                </div>
+                <p class="selector-counter" aria-hidden="true"></p>
               </div>
             </div>
           </div>
@@ -453,6 +438,15 @@
         </div>
         <!-- Project details, filled from src/projects.json by fillVideoInfo() in main.js. -->
         <aside class="video-info" data-video-info aria-label="Project details" hidden>
+          <!-- Grabber for the phone-only bottom sheet (portrait videos); hidden on larger screens. -->
+          <button
+            class="video-info-grabber"
+            type="button"
+            aria-label="Show project details"
+            aria-expanded="false"
+          >
+            <span aria-hidden="true"></span>
+          </button>
           <div class="video-info-body">
             <p class="eyebrow video-info-eyebrow">Project</p>
             <h2 class="video-info-title" data-info-title></h2>

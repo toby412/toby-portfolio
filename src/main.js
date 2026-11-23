@@ -304,22 +304,207 @@ function initializeFeature(featureElement) {
 
   registerAmbientPlayer(featureElement, project);
 
+  // The featured project can change (thumbnail selector), so the
+  // handlers read the current one from ambientPlayers at click time.
   const expandTrigger = document.createElement("button");
   expandTrigger.className = "video-expand-trigger";
   expandTrigger.type = "button";
   expandTrigger.setAttribute("aria-label", `Expand ${project.title}`);
-  expandTrigger.addEventListener("click", () => openLoopingVideo(project, featureElement));
+  expandTrigger.addEventListener("click", () =>
+    openLoopingVideo(ambientPlayers.get(featureElement), featureElement)
+  );
   featureElement.append(expandTrigger);
 
   const toggle = featureElement.querySelector(".feature-audio-toggle");
   if (!toggle) return;
   toggle.addEventListener("click", () => {
     const isMuted = featureElement.dataset.muted !== "false";
-    updateAmbientVideoSource(featureElement, project, !isMuted);
+    updateAmbientVideoSource(featureElement, ambientPlayers.get(featureElement), !isMuted);
   });
 }
 
 document.querySelectorAll(".showcase-feature").forEach(initializeFeature);
+
+/* ---------------------------------------------------------------------------
+   Showcase thumbnail selector (Brand & Commercial, Films & Documentary)
+   Three compact thumbnails under the featured player switch which project it
+   plays. Switching reuses the ambient-player system above (no second autoplay
+   path): the new poster fades in over the running video, the old iframe is
+   unloaded, the featured element is re-pointed at the new project, and — if
+   the player was live, i.e. on screen — the new iframe loads behind that
+   poster, which fades out once it is playing. The viewport observer keeps
+   handling play/pause from then on.
+   --------------------------------------------------------------------------- */
+
+// Matches the .is-switch-cover opacity transition in styles.css.
+const FEATURE_SWITCH_FADE = 420;
+const switchCovers = new WeakMap(); // featured element -> pending switch
+
+function switchFeatureProject(featureElement, project) {
+  if (ambientPlayers.get(featureElement) === project) return;
+
+  // A newer click supersedes a switch that is still fading in.
+  const pending = switchCovers.get(featureElement);
+  if (pending) {
+    window.clearTimeout(pending.timer);
+    pending.cover.remove();
+  }
+
+  const cover = document.createElement("img");
+  cover.className = "ambient-poster is-switch-cover";
+  cover.alt = "";
+  cover.decoding = "async";
+  cover.setAttribute("aria-hidden", "true");
+  const oldPoster = featureElement.querySelector(".ambient-poster:not(.is-switch-cover)");
+  if (oldPoster) oldPoster.after(cover);
+  else featureElement.prepend(cover);
+
+  const state = { cover, timer: 0 };
+  switchCovers.set(featureElement, state);
+
+  function commit() {
+    if (switchCovers.get(featureElement) !== state) return;
+    switchCovers.delete(featureElement);
+    const wasLive = Boolean(featureElement.querySelector("iframe"));
+
+    // Same unload path as scrolling away: removes the iframe and resets audio.
+    unloadAmbientPlayer(featureElement);
+    ambientPlayers.set(featureElement, project);
+    oldPoster?.remove();
+    cover.classList.remove("is-switch-cover", "is-shown"); // now the poster
+
+    featureElement
+      .querySelector(".video-expand-trigger")
+      ?.setAttribute("aria-label", `Expand ${project.title}`);
+    const toggle = featureElement.querySelector(".feature-audio-toggle");
+    if (toggle) updateAudioToggle(toggle, project, true);
+
+    if (wasLive) loadAmbientPlayer(featureElement);
+  }
+
+  function reveal() {
+    if (switchCovers.get(featureElement) !== state || state.revealed) return;
+    state.revealed = true;
+    window.clearTimeout(state.timer);
+    cover.classList.add("is-shown");
+    state.timer = window.setTimeout(commit, reducedMotion.matches ? 0 : FEATURE_SWITCH_FADE);
+  }
+
+  // Fade in only once the new poster has decoded, so nothing flashes; if no
+  // thumbnail can be found, switch straight away. The timer is a safety net
+  // for an image that never loads, so a click can never leave a switch stuck.
+  cover.addEventListener("load", () => requestAnimationFrame(reveal), { once: true });
+  state.timer = window.setTimeout(reveal, 1500);
+  applyThumbnail(cover, project, () => {
+    cover.remove();
+    commit();
+  });
+}
+
+function formatSelectorIndex(index) {
+  return String(index + 1).padStart(2, "0");
+}
+
+function initializeShowcaseSelector(selector) {
+  const showcase = selector.closest(".video-showcase");
+  const featureElement = showcase?.querySelector(".showcase-feature");
+  if (!featureElement || !ambientPlayers.has(featureElement)) return;
+
+  const items = projects
+    .filter((project) => project.category === selector.dataset.category)
+    .slice(0, 3);
+  if (!items.length) return;
+
+  const caption = showcase.querySelector(".selector-caption");
+  const captionTitle = caption?.querySelector(".selector-caption-title");
+  const captionMeta = caption?.querySelector(".selector-caption-meta");
+  const counter = caption?.querySelector(".selector-counter");
+  let activeIndex = Math.max(
+    0,
+    items.findIndex((project) => project.id === ambientPlayers.get(featureElement).id)
+  );
+  let captionTimer = 0;
+
+  function renderCaption(project, index) {
+    if (!caption) return;
+    captionTitle.textContent = project.title;
+    captionMeta.textContent = [project.meta || project.category, project.year]
+      .filter(Boolean)
+      .join(" · ");
+    counter.innerHTML = `<span>${formatSelectorIndex(index)}</span> / ${formatSelectorIndex(
+      items.length - 1
+    )}`;
+  }
+
+  // Thumbnails use data-project, not data-video: the global [data-video]
+  // click handler would otherwise open the modal instead of switching.
+  const buttons = items.map((project, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "selector-thumb";
+    button.dataset.project = project.id;
+    button.title = project.title;
+    button.setAttribute("aria-label", `Play ${project.title}`);
+    button.innerHTML = `
+      <span class="selector-thumb-media">
+        <img class="selector-thumb-image" alt="" loading="lazy" decoding="async" />
+        <svg class="selector-thumb-play" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 5 20 12 8 19Z"></path>
+        </svg>
+      </span>
+    `;
+    const image = button.querySelector(".selector-thumb-image");
+    applyThumbnail(image, project, () => image.remove());
+    button.addEventListener("click", () => select(index));
+    selector.append(button);
+    return button;
+  });
+
+  function updateButtons() {
+    buttons.forEach((button, index) => {
+      const isActive = index === activeIndex;
+      button.classList.toggle("is-active", isActive);
+      button.setAttribute("aria-pressed", String(isActive));
+      button.tabIndex = isActive ? 0 : -1;
+    });
+  }
+
+  function select(index, { focus = false } = {}) {
+    if (focus) buttons[index].focus();
+    if (index === activeIndex) return;
+    activeIndex = index;
+    updateButtons();
+    switchFeatureProject(featureElement, items[index]);
+
+    if (!caption || reducedMotion.matches) {
+      renderCaption(items[index], index);
+      return;
+    }
+    window.clearTimeout(captionTimer);
+    caption.classList.add("is-swapping");
+    captionTimer = window.setTimeout(() => {
+      renderCaption(items[activeIndex], activeIndex);
+      caption.classList.remove("is-swapping");
+    }, 220);
+  }
+
+  // Roving focus: arrow keys / Home / End move between thumbnails and select.
+  selector.addEventListener("keydown", (event) => {
+    const steps = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+    let next = null;
+    if (event.key in steps) next = (activeIndex + steps[event.key] + items.length) % items.length;
+    if (event.key === "Home") next = 0;
+    if (event.key === "End") next = items.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    select(next, { focus: true });
+  });
+
+  updateButtons();
+  renderCaption(items[activeIndex], activeIndex);
+}
+
+document.querySelectorAll(".showcase-selector").forEach(initializeShowcaseSelector);
 
 // The hero is an ambient player too: thumbnail poster while it loads, and the
 // same live-iframe hand-off into the modal when it is clicked (openShowreel).
@@ -535,6 +720,8 @@ function fillVideoInfo(project) {
   videoInfo.hidden = !hasInfo;
   videoInfo.querySelector(".video-info-body").scrollTop = 0;
   modal.classList.toggle("has-info", hasInfo);
+  // Every video opens with the phone sheet collapsed (no-op on larger screens).
+  resetInfoSheet();
 }
 
 function clearVideoInfo() {
@@ -544,6 +731,255 @@ function clearVideoInfo() {
     element.textContent = "";
   });
 }
+
+/* ---------------------------------------------------------------------------
+   Phone: project details as a draggable bottom sheet (portrait videos only)
+   On phones a 9:16 video gets the full height; the same .video-info panel
+   becomes a sheet docked to the bottom that shows only a grabber until it is
+   dragged (or tapped) open. Layout lives in styles.css under the same
+   max-width: 580px query; this code only moves the sheet. Desktop, tablet and
+   landscape videos never enter sheet mode and keep the side/stacked panel.
+   --------------------------------------------------------------------------- */
+
+const sheetLayout = window.matchMedia("(max-width: 580px)");
+const infoGrabber = videoInfo.querySelector(".video-info-grabber");
+const infoBody = videoInfo.querySelector(".video-info-body");
+const SHEET_SPRING = { stiffness: 420, dampingRatio: 0.86 };
+const SHEET_FLICK_VELOCITY = 300; // px/s; a faster release snaps in its direction
+const SHEET_DRAG_SLOP = 4; // px of movement before a press becomes a drag
+const infoSheet = {
+  y: null, // current translateY in px; null = resting collapsed via CSS
+  collapsedY: 0,
+  expanded: false,
+  frame: 0,
+  drag: null,
+  suppressClick: false,
+};
+
+function isSheetMode() {
+  return (
+    sheetLayout.matches &&
+    modal.classList.contains("is-portrait") &&
+    modal.classList.contains("has-info")
+  );
+}
+
+// The collapsed offset is defined in CSS (sheet height minus the peek, safe
+// area included); read it back resolved rather than duplicating the maths.
+function measureCollapsedOffset() {
+  const inline = videoInfo.style.transform;
+  videoInfo.style.transform = "";
+  const offset = new DOMMatrixReadOnly(getComputedStyle(videoInfo).transform).m42;
+  videoInfo.style.transform = inline;
+  return offset;
+}
+
+function syncSheetMetrics() {
+  infoSheet.collapsedY = measureCollapsedOffset();
+  if (infoSheet.y === null) infoSheet.y = infoSheet.expanded ? 0 : infoSheet.collapsedY;
+}
+
+function renderSheet(y) {
+  infoSheet.y = y;
+  videoInfo.style.transform = `translate3d(0, ${y}px, 0)`;
+  const progress = infoSheet.collapsedY > 0 ? 1 - y / infoSheet.collapsedY : 1;
+  videoInfo.style.setProperty("--sheet-progress", Math.min(1, Math.max(0, progress)).toFixed(3));
+}
+
+function setSheetExpanded(expanded) {
+  infoSheet.expanded = expanded;
+  infoGrabber.setAttribute("aria-expanded", String(expanded));
+  infoGrabber.setAttribute("aria-label", expanded ? "Hide project details" : "Show project details");
+  // A collapsed sheet's text is invisible, so keep it out of focus and the
+  // accessibility tree too. Outside sheet mode the panel is always readable.
+  const concealed = isSheetMode() && !expanded;
+  infoBody.inert = concealed;
+  videoInfoCta.inert = concealed;
+}
+
+function resetInfoSheet() {
+  cancelAnimationFrame(infoSheet.frame);
+  infoSheet.drag = null;
+  infoSheet.y = null;
+  modal.classList.remove("is-sheet-dragging");
+  videoInfo.style.transform = "";
+  videoInfo.style.removeProperty("--sheet-progress");
+  setSheetExpanded(false);
+}
+
+// Spring from the current position (and release velocity, px/s) to a detent.
+function animateSheetTo(expanded, velocity = 0) {
+  cancelAnimationFrame(infoSheet.frame);
+  syncSheetMetrics();
+  setSheetExpanded(expanded);
+  const target = expanded ? 0 : infoSheet.collapsedY;
+
+  if (reducedMotion.matches) {
+    renderSheet(target);
+    return;
+  }
+
+  const { stiffness, dampingRatio } = SHEET_SPRING;
+  const damping = 2 * Math.sqrt(stiffness) * dampingRatio;
+  let position = infoSheet.y;
+  let speed = velocity;
+  let last = performance.now();
+
+  function step(now) {
+    const elapsed = Math.min(0.064, (now - last) / 1000);
+    last = now;
+    // Fixed small substeps keep the integration stable on slow frames.
+    const substeps = Math.max(1, Math.ceil(elapsed / (1 / 240)));
+    const h = elapsed / substeps;
+    for (let i = 0; i < substeps; i += 1) {
+      const acceleration = -stiffness * (position - target) - damping * speed;
+      speed += acceleration * h;
+      position += speed * h;
+    }
+    if (Math.abs(speed) < 6 && Math.abs(position - target) < 0.5) {
+      renderSheet(target);
+      return;
+    }
+    renderSheet(position);
+    infoSheet.frame = requestAnimationFrame(step);
+  }
+  infoSheet.frame = requestAnimationFrame(step);
+}
+
+// iOS-style rubber band past either detent.
+function rubberBand(distance, dimension = 160) {
+  return (1 - 1 / ((distance * 0.55) / dimension + 1)) * dimension;
+}
+
+function startSheetDrag(clientY, time) {
+  cancelAnimationFrame(infoSheet.frame);
+  syncSheetMetrics();
+  infoSheet.drag = {
+    startY: clientY,
+    startSheetY: infoSheet.y,
+    moved: false,
+    samples: [{ y: clientY, t: time }],
+  };
+}
+
+function moveSheetDrag(clientY, time) {
+  const drag = infoSheet.drag;
+  if (!drag) return;
+  const delta = clientY - drag.startY;
+  if (!drag.moved) {
+    if (Math.abs(delta) < SHEET_DRAG_SLOP) return;
+    drag.moved = true;
+    // Keeps the video from receiving the gesture while the sheet moves.
+    modal.classList.add("is-sheet-dragging");
+  }
+
+  let next = drag.startSheetY + delta;
+  if (next < 0) next = -rubberBand(-next);
+  else if (next > infoSheet.collapsedY) next = infoSheet.collapsedY + rubberBand(next - infoSheet.collapsedY);
+  renderSheet(next);
+
+  drag.samples.push({ y: clientY, t: time });
+  while (drag.samples.length > 2 && time - drag.samples[0].t > 100) drag.samples.shift();
+}
+
+function endSheetDrag() {
+  const drag = infoSheet.drag;
+  infoSheet.drag = null;
+  modal.classList.remove("is-sheet-dragging");
+  if (!drag?.moved) return false;
+
+  const first = drag.samples[0];
+  const last = drag.samples[drag.samples.length - 1];
+  const seconds = (last.t - first.t) / 1000;
+  const velocity = seconds > 0 ? (last.y - first.y) / seconds : 0;
+
+  // A flick snaps in its direction; otherwise land on the detent nearest to
+  // where the sheet would coast to, projected with UIScrollView's normal
+  // deceleration rate (0.998 per ms) as iOS does for its own sheets.
+  const DECELERATION = 0.998;
+  const coast = ((velocity / 1000) * DECELERATION) / (1 - DECELERATION);
+  const expand =
+    Math.abs(velocity) > SHEET_FLICK_VELOCITY
+      ? velocity < 0
+      : infoSheet.y + coast < infoSheet.collapsedY / 2;
+  animateSheetTo(expand, velocity);
+  return true;
+}
+
+infoGrabber.addEventListener("pointerdown", (event) => {
+  infoSheet.suppressClick = false;
+  if (!isSheetMode() || (event.pointerType === "mouse" && event.button !== 0)) return;
+  infoGrabber.setPointerCapture(event.pointerId);
+  startSheetDrag(event.clientY, event.timeStamp);
+});
+infoGrabber.addEventListener("pointermove", (event) => {
+  moveSheetDrag(event.clientY, event.timeStamp);
+});
+infoGrabber.addEventListener("pointerup", () => {
+  if (endSheetDrag()) infoSheet.suppressClick = true; // the drag was not a tap
+});
+infoGrabber.addEventListener("pointercancel", endSheetDrag);
+// A tap (or Enter / Space) on the grabber toggles the sheet.
+infoGrabber.addEventListener("click", () => {
+  if (infoSheet.suppressClick) {
+    infoSheet.suppressClick = false;
+    return;
+  }
+  if (isSheetMode()) animateSheetTo(!infoSheet.expanded);
+});
+
+// Like an iOS sheet: when the open sheet's text is scrolled to the top,
+// pulling down drags the sheet itself instead of over-scrolling the text.
+let bodyTouch = null;
+infoBody.addEventListener(
+  "touchstart",
+  (event) => {
+    bodyTouch =
+      isSheetMode() && infoSheet.expanded && event.touches.length === 1
+        ? { y: event.touches[0].clientY, active: false }
+        : null;
+  },
+  { passive: true }
+);
+infoBody.addEventListener(
+  "touchmove",
+  (event) => {
+    if (!bodyTouch) return;
+    const y = event.touches[0].clientY;
+    if (!bodyTouch.active) {
+      const delta = y - bodyTouch.y;
+      if (Math.abs(delta) < 6) return;
+      if (delta < 0 || infoBody.scrollTop > 0 || !event.cancelable) {
+        bodyTouch = null; // an ordinary scroll of the text
+        return;
+      }
+      bodyTouch.active = true;
+      startSheetDrag(y, event.timeStamp);
+    }
+    event.preventDefault();
+    moveSheetDrag(y, event.timeStamp);
+  },
+  { passive: false }
+);
+["touchend", "touchcancel"].forEach((type) =>
+  infoBody.addEventListener(type, () => {
+    if (bodyTouch?.active) endSheetDrag();
+    bodyTouch = null;
+  })
+);
+
+// Rotation / resize: keep the sheet on its detent, or hand the panel back to
+// the regular layout if the modal is no longer in sheet mode.
+window.addEventListener("resize", () => {
+  if (!modal.open) return;
+  if (!isSheetMode()) {
+    if (infoSheet.y !== null || infoBody.inert) resetInfoSheet();
+    return;
+  }
+  cancelAnimationFrame(infoSheet.frame);
+  infoSheet.collapsedY = measureCollapsedOffset();
+  renderSheet(infoSheet.expanded ? 0 : infoSheet.collapsedY);
+});
 
 function openVideo(projectId, options = {}) {
   const { looping = false, isMuted = true, liveFrame = null } = options;
@@ -756,7 +1192,13 @@ videoInfoCta.addEventListener("click", () => {
   });
 });
 modal.addEventListener("click", (event) => {
-  if (event.target === modal) closeVideo();
+  if (event.target !== modal) return;
+  // Phone sheet: a tap outside an open sheet closes the sheet first, as on iOS.
+  if (isSheetMode() && infoSheet.expanded) {
+    animateSheetTo(false);
+    return;
+  }
+  closeVideo();
 });
 modal.addEventListener("cancel", (event) => {
   event.preventDefault();
@@ -924,6 +1366,125 @@ if (!reducedMotion.matches) {
 
   workflowObserver.observe(workflow);
 }
+
+// Phone-only "How I Work" grid: 2×2 by default; tapping a card switches to a
+// 1 + 3 layout (open card full width on top, the rest in one row below). One
+// card open at a time. Layout changes are animated with FLIP via the Web
+// Animations API; desktop keeps the original list and has no interaction.
+const workflowList = workflow.querySelector("ol");
+const workflowCards = [...workflowList.children];
+const phoneLayout = window.matchMedia("(max-width: 580px)");
+const workflowEase = "cubic-bezier(0.22, 1, 0.36, 1)";
+let expandedWorkflowCard = null;
+
+function syncWorkflowCardState() {
+  const isPhone = phoneLayout.matches;
+  // Switches the phone grid between the 2×2 and the 1 + 3 layouts.
+  workflowList.classList.toggle("has-expanded", isPhone && Boolean(expandedWorkflowCard));
+  workflowCards.forEach((card) => {
+    card.classList.toggle("is-expanded", isPhone && card === expandedWorkflowCard);
+    if (isPhone) {
+      card.setAttribute("role", "button");
+      card.tabIndex = 0;
+      card.setAttribute("aria-expanded", String(card === expandedWorkflowCard));
+    } else {
+      card.removeAttribute("role");
+      card.removeAttribute("tabindex");
+      card.removeAttribute("aria-expanded");
+    }
+  });
+}
+
+function toggleWorkflowCard(card) {
+  const previous = expandedWorkflowCard;
+  expandedWorkflowCard = previous === card ? null : card;
+
+  if (reducedMotion.matches) {
+    syncWorkflowCardState();
+    return;
+  }
+
+  // First: capture current (possibly mid-animation) geometry, then settle.
+  const firstRects = workflowCards.map((item) => item.getBoundingClientRect());
+  const firstListHeight = workflowList.getBoundingClientRect().height;
+  [workflowList, ...workflowCards, ...workflowList.querySelectorAll("p")].forEach((element) =>
+    element.getAnimations().forEach((animation) => animation.cancel())
+  );
+
+  syncWorkflowCardState();
+
+  // Last + Invert + Play.
+  const timing = { duration: 520, easing: workflowEase };
+  // Size changes are compensated with margin-bottom so the in-flight sizes
+  // never feed back into grid track sizing (the final layout stays fixed);
+  // the list's margin lets the content below glide instead of jumping.
+  const lastListHeight = workflowList.getBoundingClientRect().height;
+  workflowList.animate(
+    [{ marginBottom: `${firstListHeight - lastListHeight}px` }, { marginBottom: "0px" }],
+    timing
+  );
+
+  workflowCards.forEach((item, index) => {
+    const first = firstRects[index];
+    const last = item.getBoundingClientRect();
+    const dx = first.left - last.left;
+    const dy = first.top - last.top;
+    const resized =
+      Math.abs(first.width - last.width) > 0.5 || Math.abs(first.height - last.height) > 0.5;
+    if (!resized && Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+
+    item.animate(
+      [
+        {
+          transform: `translate(${dx}px, ${dy}px)`,
+          width: `${first.width}px`,
+          height: `${first.height}px`,
+          marginBottom: `${last.height - first.height}px`,
+        },
+        {
+          transform: "translate(0, 0)",
+          width: `${last.width}px`,
+          height: `${last.height}px`,
+          marginBottom: "0px",
+        },
+      ],
+      timing
+    );
+
+    // Fade the revealed description in as the card opens, rather than popping.
+    if (item === expandedWorkflowCard) {
+      item.querySelector("p")?.animate(
+        [
+          { opacity: 0, transform: "translateY(4px)" },
+          { opacity: 1, transform: "translateY(0)" },
+        ],
+        { duration: 380, delay: 160, easing: workflowEase, fill: "backwards" }
+      );
+    }
+  });
+}
+
+workflowCards.forEach((card) => {
+  const indicator = document.createElement("i");
+  indicator.className = "workflow-toggle";
+  indicator.setAttribute("aria-hidden", "true");
+  card.append(indicator);
+
+  card.addEventListener("click", () => {
+    if (phoneLayout.matches) toggleWorkflowCard(card);
+  });
+  card.addEventListener("keydown", (event) => {
+    if (!phoneLayout.matches || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    toggleWorkflowCard(card);
+  });
+});
+
+phoneLayout.addEventListener("change", () => {
+  expandedWorkflowCard = null;
+  syncWorkflowCardState();
+});
+syncWorkflowCardState();
 
 // EmailJS public key (safe to ship: it only allows sending through the
 // configured template). The SDK loads with `defer` from index.html, and in the
