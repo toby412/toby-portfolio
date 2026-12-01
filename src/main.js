@@ -24,6 +24,9 @@ const reelPlayer = document.querySelector(".reel-player");
 const reelMedia = document.querySelector(".reel-media");
 const reelPlayCursor = document.querySelector(".reel-play-cursor");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+// Phones: About isn't pinned (see the 580px block in styles.css), so its
+// scroll timeline is skipped and everything shows at once.
+const reelUnpinned = window.matchMedia("(max-width: 580px)");
 const thumbnailCache = new Map();
 
 if (window.location.protocol === "file:") {
@@ -2113,7 +2116,10 @@ function showFinalReelStats() {
 let reelStatsFrame = 0;
 function updateReelStats() {
   reelStatsFrame = 0;
-  if (reducedMotion.matches) {
+  // Without the pin the timeline would hide the introduction (visibility:
+  // hidden keeps its space, so it read as a blank gap) until the section was
+  // well past the middle of the screen, then pop it in.
+  if (reducedMotion.matches || reelUnpinned.matches) {
     showFinalReelStats();
     return;
   }
@@ -2281,3 +2287,15 @@ requestAnimationFrame(sizeContactPanel);
     document.head.append(script);
   });
 })();
+
+/* ---------------------------------------------------------------------------
+   About "Read more" (phones): unfolds the second paragraph.
+   --------------------------------------------------------------------------- */
+const reelIntroToggle = document.querySelector(".reel-intro-toggle");
+const reelIntroMore = document.querySelector(".reel-intro-more");
+reelIntroToggle?.addEventListener("click", () => {
+  const open = reelIntroToggle.getAttribute("aria-expanded") !== "true";
+  reelIntroToggle.setAttribute("aria-expanded", String(open));
+  reelIntroToggle.querySelector("span").textContent = open ? "Show less" : "Read more";
+  reelIntroMore.classList.toggle("is-open", open);
+});

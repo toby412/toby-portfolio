@@ -423,6 +423,35 @@ Recorded, not yet acted on. None is currently breaking the site.
 
 Newest first. Dates are the commit/authoring date.
 
+### 2026-12-01 — Phones: About's second paragraph behind "Read more"
+
+- **Section affected:** About (phones only, ≤580px)
+- **What changed:**
+  - The second intro paragraph is wrapped in `.reel-intro-more`.
+  - On phones it starts folded, with a "Read more ⌄" button (`.reel-intro-toggle`, Arial bold, SVG-mask chevron) that unfolds it and becomes "Show less".
+  - Desktop is unchanged: the button is hidden and both paragraphs show.
+  - About on a 390px phone went from ~966px to ~810px tall.
+  - "Selected clients" is centred on phones, with the logos at 44px (52px on desktop).
+- **Videos:** none
+- **Implementation notes:**
+  - The fold animates `grid-template-rows` 0fr → 1fr, since `height: auto` can't transition.
+  - While folded, the content is `visibility: hidden`, so it is out of the tab and screen-reader order.
+  - The paragraph gradient selector now also covers `.reel-intro-more p`.
+
+### 2026-12-01 — Phones: About shows at once; one-row closing pills; narrower hero bio
+
+- **Section affected:** About, Contact, Hero (phones only, ≤580px)
+- **What changed:**
+  - About skips its scroll timeline on phones. `updateReelStats` treats `reelUnpinned` (max-width 580px) like reduced motion and shows the final state.
+  - The four closing pills shrink (32px tall, 10–11.5px text, 5px gaps) to sit in one row. The arrow doesn't grow on tap.
+  - The hero bio is at most 250px wide (4 lines).
+- **Videos:** none
+- **Implementation notes:**
+  - About isn't pinned on phones, but the timeline still ran there.
+  - It kept the introduction at `visibility: hidden` (which keeps its space, so it read as a big blank gap under the hero) until the section was ~70% through the screen, then popped it in.
+  - The numbers were also fading in.
+  - The pill row was measured at 360/375/390/430px wide: one row, 11px+ side margin.
+
 ### 2026-12-01 — Showreel backlight (breathing)
 
 - **Section affected:** About
