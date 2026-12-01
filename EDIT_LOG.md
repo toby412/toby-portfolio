@@ -175,11 +175,17 @@ the card stays clickable. Vimeo thumbnails are network-dependent, so a card can 
   commercials, social media content, and long-form videos for brands, creators, and businesses."
   "Four years" is used everywhere (hero bio, About numbers, About text).
 - `public/portrait.webp`, 27svh tall, bottom and sides faded with a CSS mask.
-- Background: grey at the top edge, brightest across the tunnel, ending in `--about-bg` (#e4e3df)
-  so the hero runs straight into About. `.hero-glow` (175vw wide, behind the title, raised 7svh;
-  after the intro its `::before` "breathes" — opacity 1 ↔ 0.62 and a slight scale, 7s each way,
-  off under reduced motion) is the soft lower part of a wide pale-yellow
-  ellipse (#f4e092) centred above the top edge, matching the owner's mockup. It is a radial gradient
+- Tunnel thumbnails are greyscale except their yellows: `filter: url(#keep-yellow)`, an SVG
+  filter inlined at the top of `<body>`. The mask is (G−B)·(R−B)·(1−2(R−G))·(1−2(G−R)), boosted;
+  oranges and limes go grey too. Works on any thumbnail at runtime, no image processing needed.
+- Background: grey at the top edge, brightest across the tunnel, then easing (several stops, to
+  avoid a visible band) into `--glow-yellow` (#f4e092) at the bottom edge, full width, so the
+  hero runs straight into About, which is that yellow throughout. `.hero-glow` (175vw wide,
+  sunk 7svh below the bottom edge; after the intro its `::before` "breathes" — opacity 1 ↔ 0.62
+  and a slight scale from the bottom, 7s each way, off under reduced motion) is the soft upper
+  part of a wide yellow ellipse centred below the bottom edge: light rising from About. Its
+  stops are one hue fading to transparent; paler cream stops lightened the bottom corners and
+  showed as a line at the seam. It is a radial gradient
   with a long falloff, **not** `filter: blur()` — a 70px blur over the animating tunnel was very
   slow to repaint.
 - Page-load intro: `.hero-intro` elements rise out of a blur in a stagger (tunnel, glow, title
@@ -188,8 +194,7 @@ the card stays clickable. Vimeo thumbnails are network-dependent, so a card can 
 
 **About — `.reel#about`** (numbers, introduction, clients and the showreel; 2026-12-01)
 - Desktop/tablet: `.reel` is `280svh`; `.reel-stage` is sticky (`100svh`, `overflow: hidden`). The
-  background fades from `--about-bg` (#e4e3df) to mid grey (#a9a7a2), so the pinned stage dims as
-  it scrolls through it.
+  background is `--glow-yellow` (#f4e092) throughout, continuing the hero's light.
 - `.reel-slide` holds the numbers and the showreel, bottom-aligned (player 76vw, full 16:9 frame,
   rounded top corners, flush with the stage bottom). `.reel-intro` (statement, two paragraphs,
   "Selected clients") sits at the top, hidden at first.
@@ -417,6 +422,43 @@ Recorded, not yet acted on. None is currently breaking the site.
 ## 5. Change History
 
 Newest first. Dates are the commit/authoring date.
+
+### 2026-12-01 — Showreel backlight (breathing)
+
+- **Section affected:** About
+- **What changed:**
+  - `.reel-slide::before` adds a warm, pale light behind the showreel, as if the video lights the room.
+  - It breathes on a 9s beat (opacity 1 → 0.45, scale 0.94), offset from the hero glow's 7s.
+  - It is off on phones and under reduced motion.
+  - The numbers stay burnt orange (option A). Brown, ink and two-tone were previewed and not taken.
+- **Videos:** none
+- **Implementation notes:**
+  - `.reel-slide` defines `--player-w`, used for both `.reel-player`'s width and the light's size.
+  - The light is centred on the player and only ~0.3 of the player's height larger on each side.
+  - A first version sized it off the whole slide. Its fade reached past the sticky stage's top edge (which clips), and showed a cut line as About scrolled in.
+
+### 2026-12-01 — Pill arrowheads redrawn; deeper showreel shadow
+
+- **Section affected:** all pills (hero, contact, form submit); About player
+- **What changed:** The `.pill-arrow` head is now one stroked SVG path used as a CSS mask and painted in `currentColor`, with round caps and a round join. The shaft ends at the tip's centre. The showreel shadow is now `0 0 80px rgba(74, 52, 12, 0.26)`, a warmer and slightly deeper shadow so the player holds on the yellow.
+- **Videos:** none
+- **Implementation notes:** The old head was a rotated 7px square with 1.8px top and right borders plus a 1px radius. At fractional widths the two borders didn't close at the corner, and the rotated tip didn't meet the shaft, so it looked broken. Keep the mask approach. The hover growth still only animates `.pill-arrow`'s width.
+
+### 2026-12-01 — Yellow light from below into About; greyscale-plus-yellow tunnel; darker text
+
+- **Section affected:** Hero, About
+- **What changed:**
+  - The hero light now rises from the bottom edge, and About is the same yellow all the way down.
+  - Tunnel thumbnails are greyscale except their yellows.
+  - Text is darker for contrast on the yellow:
+    - hero bio #2f3032 → #545557
+    - About body #232425 → #47484a
+    - clients label #47484a
+    - statement gradient ends #5f5d58
+    - number labels #36373a → #56575a
+  - The numbers are a deeper orange, #b85200 → #e07f0c; the old light orange washed into the yellow.
+- **Videos:** none
+- **Implementation notes:** see §2.4 (hero background, `.hero-glow`, `#keep-yellow`).
 
 ### 2026-12-01 — Safari: About showreel no longer spills into Works
 

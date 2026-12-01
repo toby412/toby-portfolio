@@ -13,7 +13,6 @@
   --ease-premium: cubic-bezier(0.22, 1, 0.36, 1);
   --eyebrow-size: 10px;
   --eyebrow-spacing: 0.4em;
-  --about-bg: #e4e3df;
   --orange: #e8890c; /* accent orange (form submit hover) */
   /* Closing area: warm yellow → orange, the showreel cover's tones. The footer
      bar continues in the gradient's last colour. */
@@ -192,30 +191,36 @@ p {
   height: 100svh;
   min-height: 620px;
   overflow: hidden;
-  /* Darker at the top and bottom edges, brightest across the tunnel. */
+  /* Darker at the top, brightest across the tunnel, then warming into the
+     light's yellow at the bottom edge, full width, so it runs straight into
+     About (which is that yellow throughout). */
   background: linear-gradient(
     to bottom,
     #d9d8d3 0%,
     #eeede9 22%,
     #f9f8f5 var(--ring-y),
-    #ecebe7 80%,
-    var(--about-bg) 100%
+    #f8f4e4 68%,
+    #f7efcf 78%,
+    #f6e9b6 86%,
+    #f5e4a3 92%,
+    #f4e197 96.5%,
+    var(--glow-yellow) 100%
   );
 }
 
-/* Light from above: the soft lower part of a wide yellow ellipse whose centre
-   sits above the top edge. Drawn as a radial gradient with a long, eased
+/* Light from below: the soft upper part of a wide yellow ellipse whose centre
+   sits below the bottom edge, rising into the hero from About. Drawn as a radial gradient with a long, eased
    falloff (it reads like a blurred colour block) rather than with
    filter: blur(), which is costly to repaint over the animating tunnel. */
 .hero-glow {
   position: absolute;
-  top: -7svh;
+  bottom: -7svh;
   left: 50%;
   width: min(175vw, 2800px);
   height: 46svh;
   pointer-events: none;
   transform: translateX(-50%);
-  transform-origin: 50% 0;
+  transform-origin: 50% 100%;
 }
 
 /* After the intro the light slowly swells and fades, like breathing. Only
@@ -224,16 +229,18 @@ p {
   content: "";
   position: absolute;
   inset: 0;
-  transform-origin: 50% 0;
+  transform-origin: 50% 100%;
   animation: glowBreathe 7s ease-in-out 2.2s infinite alternate both;
   background: radial-gradient(
-    ellipse 50% 100% at 50% 0%,
+    ellipse 50% 100% at 50% 100%,
+    /* One hue fading out (no paler tints): it rises out of a yellow edge,
+       and a cream fringe there would read as a light line at the seam. */
     var(--glow-yellow) 0%,
     rgba(244, 224, 146, 0.92) 22%,
-    rgba(245, 229, 165, 0.7) 42%,
-    rgba(246, 236, 190, 0.42) 62%,
-    rgba(247, 242, 220, 0.16) 80%,
-    rgba(248, 246, 238, 0) 100%
+    rgba(244, 224, 146, 0.68) 42%,
+    rgba(244, 224, 146, 0.38) 62%,
+    rgba(244, 224, 146, 0.13) 80%,
+    rgba(244, 224, 146, 0) 100%
   );
 }
 
@@ -293,6 +300,7 @@ p {
 
 .tunnel-card img {
   display: block;
+  filter: url(#keep-yellow); /* greyscale except yellows (filter in index.html) */
   width: 100%;
   height: 100%;
   object-fit: cover;
@@ -410,25 +418,30 @@ p {
   content: "";
   position: absolute;
   top: 50%;
-  right: 1px;
+  right: 1.4px; /* ends on the centre of the head's tip, under its round join */
   left: 0;
   height: 1.8px;
-  border-radius: 1px;
+  border-radius: 0.9px;
   background: currentColor;
   transform: translateY(-50%);
 }
 
+/* The head is one stroked SVG path used as a mask (painted in currentColor),
+   with round caps and a round join. It used to be a rotated square's two
+   borders, whose corner didn't close at fractional widths, and whose tip
+   didn't meet the shaft. */
 .pill-arrow::after {
   content: "";
   position: absolute;
-  top: 50%;
-  right: 1px;
-  width: 7px;
-  height: 7px;
-  border-top: 1.8px solid currentColor;
-  border-right: 1.8px solid currentColor;
-  border-radius: 1px;
-  transform: translateY(-50%) rotate(45deg);
+  top: 0;
+  right: 0;
+  width: 8px;
+  height: 12px;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M1.6 1.4 6.6 6 1.6 10.6' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M1.6 1.4 6.6 6 1.6 10.6' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 100% 100% no-repeat;
 }
 
 .pill:hover .pill-arrow,
@@ -489,7 +502,7 @@ p {
   /* Same voice as the About labels: Arial, tight tracking, grey gradient.
      The gradient repeats every line (background-size = one line box) so
      each line fades the same way rather than the whole block once. */
-  background: linear-gradient(to bottom, #58595b 15%, #8a8b8d 100%) 0 0 / 100% 1.55em repeat-y;
+  background: linear-gradient(to bottom, #2f3032 15%, #545557 100%) 0 0 / 100% 1.55em repeat-y;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -587,15 +600,8 @@ p {
 .reel {
   position: relative;
   height: 280svh; /* numbers count, then the introduction opens, then a short hold */
-  /* Starts in the hero's grey and darkens to a mid grey toward the end; the
-     pinned stage scrolls through it, so the room slowly dims as you read. */
-  background: linear-gradient(
-    to bottom,
-    var(--about-bg) 0%,
-    var(--about-bg) 30%,
-    #c9c7c2 65%,
-    #a9a7a2 100%
-  );
+  /* The hero's light continues: the same yellow the whole way down. */
+  background: var(--glow-yellow);
   /* Safari fix: the stage's overflow: hidden below doesn't reliably clip in
      WebKit. The stage is sticky, so it gets its own compositing layer, and its
      moving children (the transformed .reel-slide, the Vimeo iframe) are
@@ -620,6 +626,8 @@ p {
 /* Numbers + showreel, bottom-aligned; slides down by --reveal × --reveal-shift
    (measured in main.js) as the introduction opens above it. */
 .reel-slide {
+  /* The showreel's width; the backlight below is sized from it too. */
+  --player-w: min(76vw, calc((100svh - 280px) * 16 / 9));
   position: absolute;
   right: 0;
   bottom: 0;
@@ -629,6 +637,50 @@ p {
   align-items: center;
   gap: clamp(28px, 4.5svh, 48px);
   transform: translateY(calc(var(--reveal, 0) * var(--reveal-shift, 0px)));
+}
+
+/* Warm light behind the showreel, as if the video lights the room; it
+   breathes on its own slow beat (9s, against the hero glow's 7s).
+   Centred on the player and only ~0.3 of the player's height bigger on each
+   side, so its fade ends well inside the stage: a box sized off the whole
+   slide reached past the stage's top edge and showed a cut line there. */
+.reel-slide::before {
+  content: "";
+  position: absolute;
+  bottom: calc(var(--player-w) * 9 / 16 * -0.3);
+  left: 50%;
+  z-index: -1;
+  width: calc(var(--player-w) * 1.5);
+  height: calc(var(--player-w) * 9 / 16 * 1.6);
+  pointer-events: none;
+  transform: translateX(-50%);
+  background: radial-gradient(
+    closest-side,
+    rgba(255, 248, 214, 1) 0%,
+    rgba(255, 247, 210, 0.95) 58%,
+    rgba(253, 241, 190, 0.6) 74%,
+    rgba(249, 233, 168, 0.25) 87%,
+    rgba(244, 224, 146, 0) 100%
+  );
+  animation: reelBreathe 9s ease-in-out 1s infinite alternate both;
+}
+
+@keyframes reelBreathe {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+
+  to {
+    opacity: 0.45;
+    scale: 0.94;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-slide::before {
+    animation: none !important;
+  }
 }
 
 .reel-intro {
@@ -661,7 +713,7 @@ p {
    on the block put the "y" tail of line 1 into the dark top of line 2. */
 .reel-intro-statement span {
   padding: 0 0.1em 0.12em 0;
-  background: linear-gradient(to bottom, var(--ink) 0%, var(--ink) 48%, #8d8b86 100%);
+  background: linear-gradient(to bottom, var(--ink) 0%, var(--ink) 48%, #5f5d58 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-box-decoration-break: clone;
@@ -672,7 +724,7 @@ p {
 /* Body in the hero bio's voice: Arial, tight, grey gradient per line. */
 .reel-intro-body > p {
   margin: 0 0 1em;
-  background: linear-gradient(to bottom, #3e3f41 15%, #6c6d6f 100%) 0 0 / 100% 1.55em repeat-y;
+  background: linear-gradient(to bottom, #232425 15%, #47484a 100%) 0 0 / 100% 1.55em repeat-y;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -688,7 +740,7 @@ p {
 
 .reel-clients-label {
   margin: 0 0 12px;
-  color: #6c6d6f;
+  color: #47484a;
   font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
   font-size: 13px;
   letter-spacing: -0.04em;
@@ -764,8 +816,9 @@ p {
 .reel-stats dd {
   margin: 0;
   padding: 0 0.04em;
-  /* Accent orange, deep at the top easing to a light orange at the bottom. */
-  background-image: linear-gradient(to bottom, #e98300 8%, #f8c06a 100%);
+  /* Burnt orange easing to a warm orange: deep enough to hold on the
+     About yellow (a light orange at the bottom washed into it). */
+  background-image: linear-gradient(to bottom, #b85200 8%, #e07f0c 100%);
   font-family: "Times New Roman", Times, serif;
   font-size: clamp(56px, 5.6vw, 88px);
   font-variant-numeric: tabular-nums;
@@ -777,7 +830,7 @@ p {
 /* Arial with very tight tracking (-72 in Illustrator = -0.072em). */
 .reel-stat-lead,
 .reel-stat-unit {
-  background-image: linear-gradient(to bottom, #58595b 0%, #7c7d7f 100%);
+  background-image: linear-gradient(to bottom, #36373a 0%, #56575a 100%);
   font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
   font-size: clamp(18px, 1.75vw, 26px);
   line-height: 1.1;
@@ -795,12 +848,12 @@ p {
 .reel-player {
   position: relative;
   flex: none;
-  width: min(76vw, calc((100svh - 280px) * 16 / 9));
+  width: var(--player-w);
   aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 22px 22px 0 0;
   background: #111111;
-  box-shadow: 0 0 70px rgba(37, 32, 24, 0.16);
+  box-shadow: 0 0 80px rgba(74, 52, 12, 0.26); /* warm, a little deeper on the yellow */
   cursor: pointer;
 }
 
@@ -916,6 +969,10 @@ p {
     position: static;
     opacity: 1;
     transform: none;
+  }
+
+  .reel-slide::before {
+    display: none;
   }
 
   .reel-intro {
@@ -2701,4 +2758,11 @@ p {
   .shorts-video-list .short-video-card {
     scroll-snap-align: start;
   }
+}
+
+.svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }

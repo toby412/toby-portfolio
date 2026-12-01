@@ -70,6 +70,31 @@
     <link rel="stylesheet" href="src/styles.css" />
   </head>
   <body>
+    <!-- Filter for the hero tunnel thumbnails: greyscale, except yellows keep
+         their colour. The "yellowness" mask is the product of four factors,
+         each a clamped linear mix of R, G, B (computed in the alpha channel):
+         (G-B)·(R-B) is high only when both red and green beat blue (yellow,
+         also orange); 1-2(R-G) and 1-2(G-R) knock out orange and lime. -->
+    <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
+      <filter id="keep-yellow" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" type="saturate" values="0" result="grey" />
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 1 -1 0 0" result="gb" />
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  1 0 -1 0 0" result="rb" />
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -2 2 0 0 1" result="notOrange" />
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2 -2 0 0 1" result="notLime" />
+        <feComposite in="gb" in2="rb" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="m1" />
+        <feComposite in="m1" in2="notOrange" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="m2" />
+        <feComposite in="m2" in2="notLime" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="m3" />
+        <feComponentTransfer in="m3" result="mask">
+          <feFuncA type="linear" slope="3.2" intercept="-0.04" />
+        </feComponentTransfer>
+        <feComposite in="SourceGraphic" in2="mask" operator="in" result="yellow" />
+        <feMerge>
+          <feMergeNode in="grey" />
+          <feMergeNode in="yellow" />
+        </feMerge>
+      </filter>
+    </svg>
     <div class="grain" aria-hidden="true"></div>
     <header class="site-header is-hidden" aria-label="Site navigation">
       <a class="mark" href="#top" aria-label="Toby Yu home">
