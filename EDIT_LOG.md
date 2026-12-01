@@ -29,12 +29,13 @@ something that was already fixed on purpose.
 | File | Role |
 |---|---|
 | `index.html` | All page markup, SEO meta + Person JSON-LD, the `<dialog>` video modal (+ project details panel), EmailJS bootstrap |
+| `src/clients.json` | **Selected clients** shown in About: `name` (also the logo's alt text) and `logo` (file name in `public/clients/`). Order = display order. Hand-edited; not part of `editor.html`. |
 | `src/projects.json` | **Video registry** — every video's URL, title, category and project details (client, role, year, tools, concept) |
-| `src/main.js` | **Video showcase system**: thumbnails, carousels, modal player + details panel, hero, stats, contact form |
+| `src/main.js` | **Video showcase system**: thumbnails, carousels, modal player + details panel, hero tunnel, About showreel + scroll-counted numbers, contact form |
 | `editor.html` | Local editor for `src/projects.json`. Double-click → opens in Chrome/Edge; saves via the File System Access API. **Not part of the build** (Vite only bundles `index.html`). |
 | `src/styles.css` | All styling and responsive layout (breakpoints at 1100px / 900px / 580px) |
 | `src/analytics.js` | GA4 loader + SPA-style page-view tracking |
-| `public/` | Files copied verbatim to the build root (Google Search Console verification) |
+| `public/` | Files copied verbatim to the build root (Search Console verification, `og-image.jpg`, `portrait.webp` — the hero portrait, 591×760 with transparency, `clients/*.webp` — client logos) |
 | `dist/` | Build output — **git-ignored, never edit by hand** |
 
 ### Commands
@@ -65,16 +66,16 @@ The owner edits titles and project details through [editor.html](editor.html); s
 
 | `id` | Title | `category` | Provider | Video | Where it appears |
 |---|---|---|---|---|---|
-| `showreel` | Toby Yu Showreel | Showreel | Vimeo | `1165378554` | Hero background + hero click-to-play |
+| `showreel` | Toby Yu Showreel | Showreel | Vimeo | `1165378554` | About section background + click-to-play (not in the hero tunnel) |
 | `commercial-03` | Commercial Reel 3 | Commercial | Vimeo | `1195101228` | **Featured** — Brand & Commercial |
-| `commercial-02` | Commercial Reel 2 | Commercial | Vimeo | `1191103532` | Brand & Commercial rail |
+| `commercial-02` | The Life & Career of Macaulay Culkin (Test Project) | **Documentary** | Vimeo | `1191103532` | **Featured** — Films & Documentary (moved from Brand 2026-12-01; id kept) |
 | `commercial-01` | Commercial Reel | Commercial | Vimeo | `1180459302` | Brand & Commercial rail |
 | `short-01` | Reel 01 | Shorts & Reels | Vimeo | `1165586227` | Shorts direct row — rightmost |
 | `short-04` | Reel 04 | Shorts & Reels | Vimeo | `1234598390` | Shorts direct row — second from right |
 | `short-02` | Reel 02 | Shorts & Reels | Vimeo | `1165590282` | Shorts direct row — third from right |
 | `short-03` | Reel 03 | Shorts & Reels | Vimeo | `1167277734` | Shorts direct row — fourth from right |
 | `short-05` | Reel 05 | Shorts & Reels | YouTube | `DPhvVgVLi04` | Shorts direct row — leftmost |
-| `documentary-01` | Film 01 | Documentary | YouTube | `NnY4RRX-n_0` | **Featured** — Films & Documentary |
+| `documentary-01` | Film 01 | Documentary | YouTube | `NnY4RRX-n_0` | Films & Documentary selector |
 | `documentary-02` | Film 02 | Documentary | Vimeo | `1194363662` | Films & Documentary rail |
 | `documentary-03` | Film 03 | Documentary | YouTube | `ivhIMTe7Mu8` | Films & Documentary rail |
 
@@ -134,11 +135,81 @@ the card stays clickable. Vimeo thumbnails are network-dependent, so a card can 
 
 ### 2.4 Layout & interaction, per surface
 
-**Hero — `.hero`** ([index.html](index.html#L66))
-- Muted, looping, autoplaying Vimeo *background* embed, `aria-hidden`, `tabindex="-1"`.
-- The whole section is `role="button"` — click or Enter/Space opens `showreel` in the modal.
-- Custom follow-cursor play badge and iframe parallax (±18px / ±14px), fine pointers only, both
-  disabled under `prefers-reduced-motion`.
+**Hero — `.hero`** (rebuilt 2026-11-30; no video any more)
+- A 3D tunnel of project thumbnails (`.hero-tunnel` → `.hero-ring` → `button.tunnel-card`), built
+  by the "Hero tunnel" block in `main.js` from `projects.json` (every project except `showreel`).
+  Cards alternate landscape/portrait; 11 projects fill 16 slots, and each repeated card sits exactly
+  8 slots (half a ring) from its twin so a thumbnail is never on screen twice. Repeats are
+  `aria-hidden` and out of the tab order. Each card is `data-video="<id>"`, so the global click
+  handler opens it in the modal like a rail card.
+- All cards share one height; width follows the ratio (Shorts 9:16, everything else 16:9),
+  thumbnails `object-fit: cover`.
+- Cards are laid out **every frame** outward from the centre, each step sized so neighbours keep
+  the same visible gap even though each card is turned partway back toward the camera
+  (`TUNNEL.face = 0.75`). See `tunnelSpacingRatio()`; tuning lives in the `TUNNEL` object.
+  Cards are hidden (not faded) once they have left the screen edge.
+- Pointer (fine pointers only): left/right of centre steers the ring's speed and direction, up/down
+  tilts it ±4°, the portrait drifts ±9px; hovering or focusing a card nearly stops the ring and
+  lifts the card. The loop only runs while the hero is on screen and the tab is visible; under
+  `prefers-reduced-motion` the ring stands still.
+- Copy: `<h1>` "Toby Yu." / "Edit with rhythm. Move with intent." in Times New Roman (both lines
+  one size, `letter-spacing: -0.065em`, `scaleY(1.08)`). The bio (`.hero-bio`) uses the About
+  labels' voice: Arial 15px, `letter-spacing: -0.05em` (a little looser than the labels' -0.072em,
+  for legibility at this size) and a grey gradient that repeats per line. Under it, the `.hero-pill` "Selected works →"
+  link scrolls to `#work`. It is the glow's yellow (`--glow-yellow`, #f4e092) with ink text and a
+  soft shadow (no outline); on hover it turns ink with white text. The arrow is drawn in CSS (`.hero-pill-arrow`: a shaft + chevron head);
+  on hover the shaft grows from 14px to 34px, widening the pill symmetrically (it is centred inline
+  content, so it stays centred). It is the only pointer-active element in `.hero-copy`. Each line is filled with a
+  `background-clip: text` gradient: solid ink to ~52%, then easing to light grey `#a6a4a0` at the
+  bottom (grey, not transparent, at the owner's request); the former About paragraph sits under the
+  tunnel (`.hero-bio`), its first lines over the portrait's faded-out body.
+- The ring's vertical centre (`--ring-y`) is set in px by `placeTunnel()`: midway between the bottom
+  of `.hero-copy` (the pill) and the top of the head (`PORTRAIT_HEAD_TOP` = 16.5% into the image),
+  so the far cards have equal space above and below on every screen size. Recomputed on resize,
+  portrait load and font load; measured from layout boxes so the intro transforms don't skew it.
+- The portrait follows the pointer (fine pointers only): up to ±18px across, ±7px down/up and a ±1.5°
+  tilt, eased over 900ms. Its intro transition is written out in full so `transform` has no delay:
+  a delayed transform transition restarts on every pointer move and never visibly runs (that was
+  why the drift had stopped working).
+- Bio copy: "A freelance video editor and motion designer with four years of experience creating
+  commercials, social media content, and long-form videos for brands, creators, and businesses."
+  "Four years" is used everywhere (hero bio, About numbers, About text).
+- `public/portrait.webp`, 27svh tall, bottom and sides faded with a CSS mask.
+- Background: grey at the top edge, brightest across the tunnel, ending in `--about-bg` (#e4e3df)
+  so the hero runs straight into About. `.hero-glow` (175vw wide, behind the title, raised 7svh;
+  after the intro its `::before` "breathes" — opacity 1 ↔ 0.62 and a slight scale, 7s each way,
+  off under reduced motion) is the soft lower part of a wide pale-yellow
+  ellipse (#f4e092) centred above the top edge, matching the owner's mockup. It is a radial gradient
+  with a long falloff, **not** `filter: blur()` — a 70px blur over the animating tunnel was very
+  slow to repaint.
+- Page-load intro: `.hero-intro` elements rise out of a blur in a stagger (tunnel, glow, title
+  lines, portrait, bio) once `.hero.is-loaded` is set — after the portrait loads, or 1.5s at most.
+  The individual `translate`/`scale` properties are used so it composes with each element's transform.
+
+**About — `.reel#about`** (numbers, introduction, clients and the showreel; 2026-12-01)
+- Desktop/tablet: `.reel` is `280svh`; `.reel-stage` is sticky (`100svh`, `overflow: hidden`). The
+  background fades from `--about-bg` (#e4e3df) to mid grey (#a9a7a2), so the pinned stage dims as
+  it scrolls through it.
+- `.reel-slide` holds the numbers and the showreel, bottom-aligned (player 76vw, full 16:9 frame,
+  rounded top corners, flush with the stage bottom). `.reel-intro` (statement, two paragraphs,
+  "Selected clients") sits at the top, hidden at first.
+- One scroll timeline in `updateReelStats()` (progress 0 → 1 from the section entering the screen
+  to the end of the pinned stretch): numbers count up 20 → ~54%; the slide moves down 55 → 85%
+  (`--reveal` × `--reveal-shift`, the shift measured by `measureReelReveal()` so the numbers end
+  48px under the introduction); the text fades in 70 → 86%, after the slide has cleared its space,
+  so they never overlap. Reduced motion shows the final state. Phones (≤580px): nothing is pinned or
+  animated; statement, intro, clients, numbers and video simply stack.
+- The statement "Every cut is a decision about rhythm." uses the serif title treatment; its gradient
+  is on an inline span with `box-decoration-break: clone`, so each wrapped line gets its own
+  gradient (a repeating gradient on the block painted the "y" tail of line 1 dark).
+- Clients: `<ul data-clients>` is filled from `src/clients.json`. Logos are prepared as greyscale
+  240×240 circles (`public/clients/`), shown at 52px. To add one: process the logo the same way,
+  drop it in `public/clients/`, add `{ "name", "logo" }` to the JSON.
+- Numbers: Times New Roman in an orange gradient; each column reads lead / number / unit ("I've
+  edited 250+ projects / for 4 years / reaching 5.4M views"), lead and unit being spans in the
+  `<dt>` placed with `display: contents` + `order`.
+- `.reel-media` is an ambient player (`registerAmbientPlayer(reelMedia, showreelProject)`); click /
+  Enter / Space on `.reel-player` → `openShowreel()` → modal with project details.
 
 **Ambient players load only near the viewport** (featured players + every Short; the hero is exempt)
 - `registerAmbientPlayer()` gives each container a thumbnail `.ambient-poster` and an
@@ -213,7 +284,8 @@ the card stays clickable. Vimeo thumbnails are network-dependent, so a card can 
 ### 2.5 Accessibility & motion conventions
 
 - `prefers-reduced-motion: reduce` is respected everywhere: modal transitions, carousel easing,
-  hero parallax/cursor, stat counters, and workflow stagger all degrade to instant.
+  the hero tunnel and intro, the showreel cursor, and the scroll-counted numbers all degrade to
+  static/instant.
 - Cloned carousel cards are hidden from assistive tech; every real card has `aria-label="Play <title>"`.
 - Carousel arrows carry `aria-controls` pointing at their rail's `id`.
 - The audio toggle is **icon-only** (34px round, no text; changed 2026-11-19). State shows in the
@@ -222,6 +294,46 @@ the card stays clickable. Vimeo thumbnails are network-dependent, so a card can 
   Because there is no visible text, keep the `aria-label`.
 
 ---
+
+**Closing area — Contact + site footer** (rebuilt 2026-12-01, "option 2")
+- Mirrors the hero: a centred serif line "Have a project in mind?" (brown → lighter brown text
+  gradient), a short Arial note, then one row of pills — Get in Touch, Email, Instagram, LinkedIn,
+  all ending in the same growing arrow (wraps to two rows on phones). The pills are off-white
+  (#fffaf0) with brown text and turn brown with off-white text on hover; the form's submit is brown and
+  turns orange on hover. The footer below is the copyright line only.
+- Background `--footer-bg`: a warm gradient #f6d36a → #f0b23d → #e8890c (the showreel cover's
+  tones); the footer bar continues in `--footer-bg-end` (#e8890c). Text dark brown `--orange-ink`.
+  Chosen from a five-way preview (flat orange, flat yellow, ink, light grey, burnt orange were the
+  others); decorative corner arrows were previewed and dropped.
+- "Get in Touch" (label becomes "Close") opens the message form under the pills:
+  `.contact-switcher` animates its height from 0 to the form's height (`sizeContactPanel()`). The
+  form is a cream card with underline-only fields and a pill submit button.
+
+**Header** (`.site-header`): hidden while the hero fills the screen (`is-hidden`, set in the HTML
+so it never flashes) and slides in once the hero's bottom is above 35% of the viewport
+(`updateHeaderVisibility()`). It still appears when a keyboard user tabs into it (`:focus-within`).
+
+**Work selectors** now list every project in the category (the cap of three was removed when Films
+gained a fourth video).
+
+**Pill** (`.pill`, the site's one button style): a light pill that turns dark on hover. Hero: glow
+yellow / ink → ink / white. Closing area (`.contact .pill`): cream / brown → brown / cream. Every
+pill ends in `.pill-arrow` (CSS arrow; its shaft grows on hover, widening a centred pill
+symmetrically) — one arrow style site-wide, including the external links.
+
+**In-page links skip the pinned About stretch** (`scrollToSection()`): every `a[href^="#"]` click
+(hero pill, menu, the header mark) and the modal's "Work with me" run one eased scroll whose path
+leaves out the pinned stretch — it is jumped in a single frame, which is invisible because the
+pinned stage looks the same at both ends. A native smooth scroll spent most of its time there and
+looked stalled. The step uses `performance.now()`, not the rAF timestamp (which can predate the
+click and froze the scroll). A wheel, touch or key press cancels it; reduced motion jumps.
+
+**Vimeo edge hairlines** (2026-12-01): every Vimeo iframe in a player or the modal is scaled to
+1.012 (`.ambient-player iframe[src*="player.vimeo.com"]`, `.video-frame iframe[...]`). Vimeo
+letterboxes inside its iframe on black; with fractional box sizes (e.g. the About player measured
+1094.4×615.6) the video lands a pixel short and a thin black edge shows. All sources are exact 16:9
+(1920×1080) or ~9:16 (1920×3413), so this is rounding, not the videos. Every container clips, so the
+over-scan never spills. YouTube does not show the edge.
 
 ## 3. Deliberate Decisions — Do Not "Fix" These
 
@@ -305,6 +417,140 @@ Recorded, not yet acted on. None is currently breaking the site.
 ## 5. Change History
 
 Newest first. Dates are the commit/authoring date.
+
+### 2026-12-01 — About introduction + clients; header hidden on the hero; Culkin piece to Films
+
+- **Section affected:** About; hero; header; Films & Documentary; Brand & Commercial.
+- **What changed:**
+  - About gained a scroll-revealed introduction (owner's copy, "Based in Taiwan…") with selected
+    clients (AI Century, Migaku, Ming) from the new `src/clients.json`, a background that darkens to
+    mid grey, and a longer pinned stretch (280svh). See §2.4.
+  - Hero bio rewritten; experience unified to four years.
+  - Header hidden while on the hero.
+  - "The Life & Career of Macaulay Culkin (Test Project)" (`commercial-02`) moved to Documentary,
+    `meta` → "Long Form", and is now the featured Films video; Brand & Commercial keeps two videos.
+    The selector shows every project in its category.
+- **Videos:** `commercial-02` re-categorised; Films feature `documentary-01` → `commercial-02`.
+- **Implementation notes:** built and reviewed in a separate preview copy first, then copied over.
+
+### 2026-12-01 — Closing area: warm gradient; clipped "?" fixed
+
+- **Section affected:** Contact; footer; Work headings.
+- **What changed:** closing area set to the yellow → orange gradient (scheme 2 of the preview);
+  pills off-white.
+- **Fixed:** the "?" of "Have a project in mind?" was cut off on its right side. `background-clip:
+  text` only paints inside the element's box and the tight tracking let the last glyph overhang
+  it; `.contact-title` and `.category-heading h3` now have side padding.
+
+### 2026-12-01 — Closing area on the hero pill's yellow (trial)
+
+- **Section affected:** Contact; footer.
+- **What changed:** new `--footer-bg` token for the closing area, now `var(--glow-yellow)`
+  (#f4e092) instead of the accent orange. Text stays `--orange-ink`, pills stay cream → brown.
+  To go back, set `--footer-bg: var(--orange)`.
+
+### 2026-12-01 — Serif Work headings; hero pill without outline
+
+- **Section affected:** Work headings; hero pill.
+- **What changed:** "Brand & Commercial", "Shorts & Reels", "Films & Documentary" now use the hero
+  title's treatment — Times New Roman 400, `letter-spacing: -0.06em`, `scaleY(1.08)`, ink → light
+  grey text gradient (the old light/bold word split is gone). The hero pill's 1px inset outline was
+  removed; the Contact pills keep theirs.
+
+### 2026-12-01 — Vimeo black edges hidden
+
+- **Section affected:** all Vimeo players (About showreel, featured players, Shorts, modal).
+- **What changed:** Vimeo iframes over-scanned by 1.2% to hide the thin black letterbox edge caused
+  by fractional player sizes. See §2.4 "Vimeo edge hairlines".
+- **Videos:** none (checked: all Vimeo sources are 1920×1080 or 1920×3413).
+
+### 2026-12-01 — Closing-area pills in cream/brown; one arrow style
+
+- **Section affected:** Contact.
+- **What changed:** Contact pills use the closing area's palette (cream → brown on hover) instead
+  of the hero's yellow; the ↗ icons on Email/Instagram/LinkedIn replaced by the shared growing
+  arrow; the form's submit is brown → orange on hover. `.pill-out` removed.
+
+### 2026-12-01 — Closing area rebuilt (centred, pill row); smooth scroll skips About
+
+- **Section affected:** Contact; footer; hero pill; navigation.
+- **What changed:** Contact rebuilt as a centred serif statement + one row of pills with the form
+  opening underneath; one shared `.pill` style (hover = ink/white) across hero, Contact and form;
+  old `.contact-copy`/`.email-link`/`.social-pills`/`.primary-link` CSS removed. In-page links now
+  scroll with `scrollToSection()`, which skips the pinned About stretch so the scroll never stalls.
+
+### 2026-12-01 — Yellow hero pill, social pills, bio typography
+
+- **Section affected:** Hero; Contact; footer.
+- **What changed:** hero pill back to the glow's yellow, ink/white on hover; "Connect With Me"
+  cards replaced by two compact cream pills; footer social icons removed (copyright only); hero bio
+  set in Arial with tight tracking and a per-line grey gradient. Removed the now-unused
+  `.contact-links` / `.social-icon` / `.footer-socials` / `.external-icon` CSS.
+
+### 2026-12-01 — Readable orange closing area; pill recoloured; breathing glow
+
+- **Section affected:** Hero; Contact; footer.
+- **What changed:** closing-area text switched from cream to dark brown for contrast (cream now only
+  on buttons/cards); the hero pill uses the same orange with brown text and turns pale yellow with
+  ink text on hover; the hero glow slowly brightens and dims after the intro.
+
+### 2026-12-01 — Accent colours, growing pill arrow, portrait drift fixed, orange footer
+
+- **Section affected:** Hero; About; Contact; footer.
+- **What changed:** About numbers in an orange gradient (#e98300 → #f8c06a); the pill is deep orange
+  with a CSS arrow whose shaft grows on hover; hero glow raised 7svh; the portrait follows the
+  pointer again (x, y and a slight tilt); Contact and the footer now sit on the accent orange with
+  cream type and controls.
+- **Fixed / reverted:** the portrait drift had stopped because its `transform` transition inherited
+  the intro's 650ms delay; see §2.4.
+
+### 2026-12-01 — "Selected works" pill, centred tunnel, sentence-style numbers
+
+- **Section affected:** Hero; About.
+- **What changed:** hero glow widened to 175vw; "Selected works →" pill under the title (scrolls
+  to Work, animated hover); the tunnel is now centred between the pill and the head by JS so the
+  gaps match; each About number gained a lead word above and a unit below so the row reads
+  "I've edited 250+ projects / for 4 years / reaching 5.4M views".
+- **Videos:** none.
+
+### 2026-12-01 — Hero glow and About rebuilt from the owner's mockup
+
+- **Section affected:** Hero; About.
+- **What changed:** hero glow back as the soft bottom of a wide pale-yellow ellipse (gradient, no
+  blur filter); hero now ends in the About background colour. About rebuilt: light background,
+  gradient serif numbers with tight Arial labels above the showreel, which is no longer full-bleed
+  (rounded top corners, flush with the section bottom, full 16:9 frame). The statement line and the
+  dark scrim were removed with the full-bleed layout.
+- **Videos:** none.
+- **Layout/interaction:** numbers start counting as the section scrolls in, not only once pinned.
+  Phones no longer pin the About stage.
+
+### 2026-12-01 — Hero glow removed; Work category eyebrows removed
+
+- **Section affected:** Hero; Brand & Commercial / Shorts & Reels / Films & Documentary headings.
+- **What changed:** removed `.hero-glow` (markup and CSS). Removed the orange eyebrow labels above
+  the three Work headings ("Commercial Content", "Short Form Content", "Long Form Content"); the
+  Contact eyebrows and the modal's "Project" label are unchanged.
+- **Videos:** none.
+
+### 2026-11-30 — Hero tunnel + portrait; About becomes the pinned showreel
+
+- **Section affected:** Hero; About; Modal (showreel entry point only).
+- **What changed:**
+  - Hero redesigned: rotating 3D tunnel of project thumbnails, serif two-line title, portrait with
+    the bio over its faded body, yellow light from the top, staggered page-load intro. Details in §2.4.
+  - The showreel moved from the hero into the About section, which is now a full-screen pinned
+    player with scroll-counted numbers. Clicking it opens the same modal + project details as before.
+  - Removed: the old About copy and heading, the stats block and its time-based counter, the
+    "How I Work" cards (and their phone 2×2 / FLIP expand code), the hero parallax, and the
+    `.about-copy`/`.workflow` reveal observer. Numbers changed to 250+ / 4 / 5.4M.
+- **Videos:** none changed. `showreel` is now played by `.reel-media` instead of `.hero-media`.
+- **Layout/interaction:** hero `100svh` (min 620px; 560px on phones); About `180svh` with a
+  `100svh` sticky stage. Phones use a wider ring (`0.9 × vw`) with taller cards.
+- **Implementation notes:** the tunnel's per-frame layout is what keeps the gaps even between
+  9:16 and 16:9 cards — a fixed angular step makes them overlap near the edges. Headless Chrome
+  screenshots of a scrolled page come out blank; check scrolled states through an iframe instead.
+- **Fixed / reverted:** none.
 
 ### 2026-11-19 — Hero: availability note, thumbnail poster, instant expand with sound
 

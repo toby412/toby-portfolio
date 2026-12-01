@@ -2,6 +2,10 @@ import { initializeAnalytics } from "./analytics.js";
 // Video registry. Edit it with editor.html (open it in Chrome/Edge) or by hand.
 // Fields: id, title, category, meta, video, tone, client, role, year, tools, concept.
 import projects from "./projects.json";
+// Selected clients shown in the About section. Each entry: name (also the
+// logo's alt text) and logo (a file in public/clients/: a greyscale circle,
+// square, 240×240 — see EDIT_LOG "Selected clients").
+import clients from "./clients.json";
 
 initializeAnalytics();
 
@@ -15,8 +19,10 @@ const videoInfoTools = videoInfo.querySelector("[data-info-tools]");
 const videoInfoConcept = videoInfo.querySelector("[data-info-concept]");
 const videoInfoCta = videoInfo.querySelector("[data-info-cta]");
 const hero = document.querySelector(".hero");
-const heroMedia = document.querySelector(".hero-media");
-const heroPlayCursor = document.querySelector(".hero-play-cursor");
+const reelStage = document.querySelector(".reel-stage");
+const reelPlayer = document.querySelector(".reel-player");
+const reelMedia = document.querySelector(".reel-media");
+const reelPlayCursor = document.querySelector(".reel-play-cursor");
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const thumbnailCache = new Map();
 
@@ -322,7 +328,7 @@ const ambientObserver = new IntersectionObserver(
 
 /* ---------------------------------------------------------------------------
    Player pre-warming
-   The featured players, the hero and the Shorts are embeds (Vimeo, YouTube),
+   The featured players, the showreel and the Shorts are embeds (Vimeo, YouTube),
    so the page cannot fetch "the first N seconds" itself: each player streams
    adaptive segments from signed URLs and decides its own buffer. What the page
    can control is when a player exists and whether it plays. So, once the page
@@ -838,9 +844,9 @@ function initializeShowcaseSelector(selector) {
   const featureElement = showcase?.querySelector(".showcase-feature");
   if (!featureElement || !ambientPlayers.has(featureElement)) return;
 
-  const items = projects
-    .filter((project) => project.category === selector.dataset.category)
-    .slice(0, 3);
+  // Every project in the category gets a thumbnail (Films has four since the
+  // Macaulay Culkin piece moved there).
+  const items = projects.filter((project) => project.category === selector.dataset.category);
   if (!items.length) return;
 
   const caption = showcase.querySelector(".selector-caption");
@@ -934,10 +940,10 @@ function initializeShowcaseSelector(selector) {
 
 document.querySelectorAll(".showcase-selector").forEach(initializeShowcaseSelector);
 
-// The hero is an ambient player too: thumbnail poster while it loads, and the
-// same live-iframe hand-off into the modal when it is clicked (openShowreel).
+// The About showreel is an ambient player too: thumbnail poster while it loads,
+// and the same live-iframe hand-off into the modal when clicked (openShowreel).
 const showreelProject = projects.find((project) => project.id === "showreel");
-if (showreelProject) registerAmbientPlayer(heroMedia, showreelProject);
+if (showreelProject) registerAmbientPlayer(reelMedia, showreelProject);
 
 function shortVideoCard(project) {
   const card = document.createElement("div");
@@ -1073,7 +1079,7 @@ function updateAudioToggle(toggle, project, isMuted) {
 function updateAmbientVideoSource(sourceElement, project, isMuted) {
   const wasMuted = sourceElement.dataset.muted !== "false";
   sourceElement.dataset.muted = String(isMuted);
-  const toggle = sourceElement.querySelector(".feature-audio-toggle"); // the hero has none
+  const toggle = sourceElement.querySelector(".feature-audio-toggle"); // the showreel has none
   if (toggle) updateAudioToggle(toggle, project, isMuted);
   if (wasMuted === isMuted || !sourceElement.querySelector("iframe")) return;
 
@@ -1476,7 +1482,7 @@ function renderPlayCursor() {
   const ease = reducedMotion.matches ? 1 : 0.16;
   cursorCurrentX += (cursorTargetX - cursorCurrentX) * ease;
   cursorCurrentY += (cursorTargetY - cursorCurrentY) * ease;
-  heroPlayCursor.style.transform = `translate3d(${cursorCurrentX}px, ${cursorCurrentY}px, 0)`;
+  reelPlayCursor.style.transform = `translate3d(${cursorCurrentX}px, ${cursorCurrentY}px, 0)`;
 
   const movingX = Math.abs(cursorTargetX - cursorCurrentX) > 0.1;
   const movingY = Math.abs(cursorTargetY - cursorCurrentY) > 0.1;
@@ -1487,78 +1493,36 @@ function queuePlayCursorFrame() {
   if (cursorFrame === null) cursorFrame = requestAnimationFrame(renderPlayCursor);
 }
 
-hero.addEventListener("pointerenter", (event) => {
+reelPlayer.addEventListener("pointerenter", (event) => {
   if (!finePointer.matches) return;
   cursorTargetX = event.clientX;
   cursorTargetY = event.clientY;
   cursorCurrentX = event.clientX;
   cursorCurrentY = event.clientY;
-  heroPlayCursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
-  hero.classList.add("is-play-cursor-visible");
+  reelPlayCursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
+  reelStage.classList.add("is-play-cursor-visible");
 });
 
-hero.addEventListener("pointermove", (event) => {
+reelPlayer.addEventListener("pointermove", (event) => {
   if (!finePointer.matches) return;
   cursorTargetX = event.clientX;
   cursorTargetY = event.clientY;
   queuePlayCursorFrame();
 });
 
-hero.addEventListener("pointerleave", () => {
-  hero.classList.remove("is-play-cursor-visible");
+reelPlayer.addEventListener("pointerleave", () => {
+  reelStage.classList.remove("is-play-cursor-visible");
 });
 
-let parallaxTargetX = 0;
-let parallaxTargetY = 0;
-let parallaxCurrentX = 0;
-let parallaxCurrentY = 0;
-let parallaxFrame = null;
-
-function renderHeroParallax() {
-  if (!finePointer.matches || reducedMotion.matches) {
-    parallaxFrame = null;
-    return;
-  }
-
-  parallaxCurrentX += (parallaxTargetX - parallaxCurrentX) * 0.07;
-  parallaxCurrentY += (parallaxTargetY - parallaxCurrentY) * 0.07;
-  heroMedia.style.setProperty("--hero-parallax-x", `${parallaxCurrentX}px`);
-  heroMedia.style.setProperty("--hero-parallax-y", `${parallaxCurrentY}px`);
-
-  const movingX = Math.abs(parallaxTargetX - parallaxCurrentX) > 0.01;
-  const movingY = Math.abs(parallaxTargetY - parallaxCurrentY) > 0.01;
-  parallaxFrame = movingX || movingY ? requestAnimationFrame(renderHeroParallax) : null;
-}
-
-function queueHeroParallaxFrame() {
-  if (parallaxFrame === null) parallaxFrame = requestAnimationFrame(renderHeroParallax);
-}
-
-hero.addEventListener("pointermove", (event) => {
-  if (!finePointer.matches || reducedMotion.matches) return;
-  const bounds = hero.getBoundingClientRect();
-  const relativeX = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
-  const relativeY = ((event.clientY - bounds.top) / bounds.height) * 2 - 1;
-  parallaxTargetX = -relativeX * 18;
-  parallaxTargetY = -relativeY * 14;
-  queueHeroParallaxFrame();
-});
-
-hero.addEventListener("pointerleave", () => {
-  if (!finePointer.matches || reducedMotion.matches) return;
-  parallaxTargetX = 0;
-  parallaxTargetY = 0;
-  queueHeroParallaxFrame();
-});
-
-// Clicking the hero expands the showreel the same way as any looping player:
-// instantly (the live background iframe moves into the modal) and with sound.
+// Clicking the showreel expands it the same way as any looping player:
+// instantly (the live background iframe moves into the modal) and with sound,
+// with its project details beside it.
 function openShowreel() {
-  if (showreelProject) openLoopingVideo(showreelProject, heroMedia);
+  if (showreelProject) openLoopingVideo(showreelProject, reelMedia);
   else openVideo("showreel");
 }
 
-hero.addEventListener("keydown", (event) => {
+reelPlayer.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" && event.key !== " ") return;
   event.preventDefault();
   openShowreel();
@@ -1608,7 +1572,7 @@ function closeVideo(onClosed) {
 document.addEventListener("click", (event) => {
   const trigger = event.target.closest("[data-video]");
   if (!trigger) return;
-  if (trigger === hero) openShowreel();
+  if (trigger === reelPlayer) openShowreel();
   else openVideo(trigger.dataset.video);
 });
 
@@ -1617,8 +1581,7 @@ document.addEventListener("click", (event) => {
 // section into view, and open the message form if it is not already showing.
 videoInfoCta.addEventListener("click", () => {
   closeVideo(() => {
-    const contactSection = document.querySelector("#contact");
-    contactSection.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth" });
+    scrollToSection(document.querySelector("#contact"));
     if (!contactSwitcher.classList.contains("is-form")) contactToggle.click();
   });
 });
@@ -1648,24 +1611,26 @@ const observer = new IntersectionObserver(
   { threshold: 0.18 }
 );
 
-document
-  .querySelectorAll(".reveal:not(.about-copy):not(.workflow)")
-  .forEach((element) => observer.observe(element));
+document.querySelectorAll(".reveal").forEach((element) => observer.observe(element));
 
-const aboutRevealObserver = new IntersectionObserver(
-  (entries) => {
-    entries.forEach((entry) => {
-      if (!entry.isIntersecting) return;
-      entry.target.classList.add("is-visible");
-      aboutRevealObserver.unobserve(entry.target);
-    });
+/* The header (top-left mark + menu) stays hidden while the hero is on screen
+   and slides in once the visitor scrolls past most of it. */
+const siteHeader = document.querySelector(".site-header");
+let headerFrame = 0;
+function updateHeaderVisibility() {
+  headerFrame = 0;
+  const heroLeft = hero.getBoundingClientRect().bottom < window.innerHeight * 0.35;
+  siteHeader.classList.toggle("is-hidden", !heroLeft);
+}
+window.addEventListener(
+  "scroll",
+  () => {
+    if (!headerFrame) headerFrame = requestAnimationFrame(updateHeaderVisibility);
   },
-  { threshold: 0.35, rootMargin: "0px 0px -25% 0px" }
+  { passive: true }
 );
-
-document
-  .querySelectorAll(".about-copy.reveal, .workflow.reveal")
-  .forEach((element) => aboutRevealObserver.observe(element));
+window.addEventListener("resize", updateHeaderVisibility);
+updateHeaderVisibility();
 
 const navigationLinks = [...document.querySelectorAll('.site-header nav a[href^="#"]')];
 const navigationSections = navigationLinks
@@ -1705,217 +1670,491 @@ navigationLinks.forEach((link) => {
 });
 updateActiveNavigation();
 
-const stats = document.querySelector(".stats");
-const statCounters = [...document.querySelectorAll("[data-counter]")];
+/* ---------------------------------------------------------------------------
+   In-page links that skip the pinned About stretch
+   A native smooth scroll past About spends most of its time in the pinned
+   stretch, where the screen does not move, so it looks like it stalls. Links
+   to sections (the hero pill, the menu, "Work with me") instead run one eased
+   scroll whose path leaves that stretch out: it is jumped in a single frame —
+   invisible, because the pinned stage looks the same at both ends — and the
+   numbers simply land on their final values.
+   --------------------------------------------------------------------------- */
+let pageScrollFrame = 0;
 
-function formatStatValue(element, value, isFinal = false) {
-  if (element.dataset.format === "views") {
-    if (isFinal) return "3M";
-    if (value < 1000000) {
-      const thousands = Math.min(990, Math.round(value / 10000) * 10);
-      return `${thousands}K`;
-    }
-    return `${(value / 1000000).toFixed(1).replace(/\.0$/, "")}M`;
-  }
-
-  return `${Math.floor(value)}${element.dataset.suffix ?? ""}`;
+function pinnedRange() {
+  const travel = reelSection.offsetHeight - reelStage.offsetHeight;
+  if (travel <= 0 || getComputedStyle(reelStage).position !== "sticky") return null;
+  const start = reelSection.offsetTop;
+  return { start, end: start + travel, travel };
 }
 
-function showFinalStats() {
-  statCounters.forEach((element) => {
-    element.textContent = formatStatValue(element, Number(element.dataset.target), true);
-  });
-}
-
-function animateStats() {
+function scrollToSection(target) {
+  cancelAnimationFrame(pageScrollFrame);
+  const from = window.scrollY;
+  const to = Math.min(
+    target.getBoundingClientRect().top + from,
+    document.documentElement.scrollHeight - window.innerHeight
+  );
   if (reducedMotion.matches) {
-    showFinalStats();
+    window.scrollTo({ top: to, behavior: "instant" });
     return;
   }
 
-  const duration = 1400;
-  const staggerDelay = 150;
+  // Work in a "virtual" distance with the pinned stretch removed, then map
+  // each eased step back to a real scroll position.
+  const pinned = pinnedRange();
+  const toVirtual = (y) => {
+    if (!pinned || y <= pinned.start) return y;
+    return y >= pinned.end ? y - pinned.travel : pinned.start;
+  };
+  const toReal = (v) => (!pinned || v <= pinned.start ? v : v + pinned.travel);
+  const vFrom = toVirtual(from);
+  const vTo = toVirtual(to);
+  const distance = vTo - vFrom;
+  const duration = Math.min(1100, 420 + Math.abs(distance) * 0.35);
   const startTime = performance.now();
+  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
-  function updateStats(now) {
-    const elapsed = now - startTime;
+  // performance.now(), not the rAF timestamp: a frame's timestamp can be
+  // earlier than the click that started the scroll.
+  function step() {
+    const t = Math.min(1, Math.max(0, (performance.now() - startTime) / duration));
+    window.scrollTo({ top: toReal(vFrom + distance * ease(t)), behavior: "instant" });
+    if (t < 1) pageScrollFrame = requestAnimationFrame(step);
+  }
+  pageScrollFrame = requestAnimationFrame(step);
+}
 
-    statCounters.forEach((element, index) => {
-      const progress = Math.min(
-        Math.max((elapsed - index * staggerDelay) / duration, 0),
-        1
-      );
-      const easedProgress = 1 - Math.pow(1 - progress, 3);
-      const start = Number(element.dataset.start);
-      const target = Number(element.dataset.target);
-      const value = start + (target - start) * easedProgress;
-      element.textContent = formatStatValue(element, value, progress === 1);
-    });
+// A wheel or touch from the visitor takes over from a scroll in progress.
+["wheel", "touchstart", "keydown"].forEach((type) =>
+  window.addEventListener(type, () => cancelAnimationFrame(pageScrollFrame), { passive: true })
+);
 
-    const totalDuration = duration + (statCounters.length - 1) * staggerDelay;
-    if (elapsed < totalDuration) requestAnimationFrame(updateStats);
+document.addEventListener("click", (event) => {
+  const link = event.target.closest('a[href^="#"]');
+  if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  const id = link.getAttribute("href").slice(1);
+  const target = id && document.getElementById(id);
+  if (!target) return;
+  event.preventDefault();
+  scrollToSection(target);
+  history.replaceState(null, "", `#${id}`);
+});
+
+/* Selected clients (About): built from src/clients.json. */
+(function renderClients() {
+  const list = document.querySelector("[data-clients]");
+  if (!list) return;
+  const base = import.meta.env.BASE_URL; // "/toby-portfolio/" — public files live under it
+  for (const client of clients) {
+    const item = document.createElement("li");
+    const logo = document.createElement("img");
+    logo.src = `${base}clients/${client.logo}`;
+    logo.alt = client.name;
+    logo.title = client.name;
+    logo.width = 240;
+    logo.height = 240;
+    logo.loading = "lazy";
+    logo.decoding = "async";
+    item.append(logo);
+    list.append(item);
+  }
+  if (!clients.length) list.closest(".reel-clients")?.remove();
+})();
+
+/* ---------------------------------------------------------------------------
+   Hero tunnel
+   Project thumbnails on the inside of a ring, seen from just inside it, so the
+   far cards are small and the near ones swing past the screen edges. Every
+   card has the same height and keeps its video's ratio (16:9 or 9:16).
+
+   Cards are not spaced by a fixed angle: each card is turned partway back
+   toward the camera (FACE), which makes it look wider than its slice of the
+   ring near the sides. So every frame the cards are laid out outward from the
+   centre, each step sized to keep the same *visible* gap between neighbours.
+   The pointer steers the speed (towards an edge = faster that way) and tilts
+   the ring; hovering or focusing a card nearly stops it.
+   --------------------------------------------------------------------------- */
+const tunnel = document.querySelector("[data-tunnel]");
+const tunnelRing = tunnel.querySelector(".hero-ring");
+const heroPortrait = document.querySelector(".hero-portrait");
+const heroCopy = document.querySelector(".hero-copy");
+// Where the head starts inside portrait.webp (the image has headroom above the hair).
+const PORTRAIT_HEAD_TOP = 0.165;
+
+const TUNNEL = {
+  depth: 0.42, // camera distance as a fraction of the ring radius (smaller = deeper)
+  radius: 0.56, // ring radius as a fraction of the viewport width
+  cardHeight: 0.33, // card height as a fraction of the ring radius
+  gap: 0.09, // visible gap between neighbours, as a fraction of card height
+  face: 0.75, // 0 = cards face the ring's axis, 1 = all face straight ahead
+  slots: 16, // cards on the ring; projects repeat to fill it
+  idleSpeed: 5, // degrees per second
+  steerSpeed: 32, // extra degrees per second with the pointer at an edge
+};
+const DEG = Math.PI / 180;
+
+// Alternate landscape and portrait work so the ring has rhythm, then fill the
+// slots. Repeats sit exactly half a ring from their twin, so the same
+// thumbnail is never on screen twice.
+function tunnelSequence() {
+  const work = projects.filter((project) => project.id !== "showreel");
+  const portrait = work.filter((project) => project.category === "Shorts & Reels");
+  const landscape = work.filter((project) => project.category !== "Shorts & Reels");
+  const order = [];
+  for (let i = 0; i < Math.max(portrait.length, landscape.length); i += 1) {
+    if (landscape[i]) order.push(landscape[i]);
+    if (portrait[i]) order.push(portrait[i]);
+  }
+  const half = TUNNEL.slots / 2;
+  if (order.length >= TUNNEL.slots || order.length < half) {
+    const filled = [...order];
+    while (filled.length < 12) filled.push(...order);
+    return filled.map((project, index) => ({ project, isRepeat: index >= order.length }));
+  }
+  const firstHalf = order.slice(0, half);
+  const rest = order.slice(half);
+  const repeats = order.slice(0, half - rest.length);
+  return [
+    ...firstHalf.map((project) => ({ project, isRepeat: false })),
+    ...repeats.map((project) => ({ project, isRepeat: true })),
+    ...rest.map((project) => ({ project, isRepeat: false })),
+  ];
+}
+
+const tunnelState = {
+  cards: [], // { element, width, lift }
+  radius: 0,
+  perspective: 0,
+  gap: 0,
+  position: 0, // in cards along the sequence
+  speed: TUNNEL.idleSpeed,
+  tilt: 0,
+  tiltTarget: 0,
+  pointerX: 0, // -1 … 1
+  hovered: null,
+  frame: 0,
+  last: 0,
+  visible: true,
+};
+
+function buildTunnel() {
+  const sequence = tunnelSequence();
+  const fragment = document.createDocumentFragment();
+  tunnelState.cards = sequence.map(({ project, isRepeat }) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "tunnel-card";
+    card.dataset.video = project.id;
+    card.dataset.portrait = String(project.category === "Shorts & Reels");
+    if (isRepeat) {
+      // The twin is the same project; keep one copy in the tab order.
+      card.setAttribute("aria-hidden", "true");
+      card.tabIndex = -1;
+    } else {
+      card.setAttribute("aria-label", `Play ${project.title}`);
+    }
+    card.innerHTML = `
+      <img alt="" decoding="async" draggable="false" />
+      <span class="tunnel-card-label" aria-hidden="true"></span>
+    `;
+    card.querySelector(".tunnel-card-label").textContent = project.title;
+    const image = card.querySelector("img");
+    applyThumbnail(image, project, () => image.remove());
+
+    const hover = () => {
+      tunnelState.hovered = card;
+      card.classList.add("is-hovered");
+    };
+    const unhover = () => {
+      if (tunnelState.hovered === card) tunnelState.hovered = null;
+      card.classList.remove("is-hovered");
+    };
+    card.addEventListener("pointerenter", hover);
+    card.addEventListener("pointerleave", unhover);
+    card.addEventListener("focus", hover);
+    card.addEventListener("blur", unhover);
+
+    fragment.append(card);
+    return { element: card, width: 0, lift: 0 };
+  });
+  tunnelRing.replaceChildren(fragment);
+}
+
+function sizeTunnel() {
+  const viewportWidth = window.innerWidth;
+  const isPhone = viewportWidth <= 580;
+  // The radius follows the viewport, so the nearest cards always reach the edges.
+  // Phones get a relatively wider ring and bigger cards, or the tunnel reads as a thin strip.
+  tunnelState.radius = isPhone
+    ? Math.max(viewportWidth * 0.9, 300)
+    : Math.max(viewportWidth * TUNNEL.radius, 380);
+  tunnelState.perspective = tunnelState.radius * TUNNEL.depth;
+  const cardHeight = tunnelState.radius * (isPhone ? 0.5 : TUNNEL.cardHeight);
+  tunnelState.gap = cardHeight * TUNNEL.gap;
+  tunnel.style.setProperty("--tunnel-perspective", `${tunnelState.perspective}px`);
+  tunnelRing.style.setProperty("--radius", `${tunnelState.radius}px`);
+  tunnelState.cards.forEach((card) => {
+    const portrait = card.element.dataset.portrait === "true";
+    card.width = portrait ? (cardHeight * 9) / 16 : (cardHeight * 16) / 9;
+    card.element.style.setProperty("--card-w", `${card.width}px`);
+    card.element.style.setProperty("--card-h", `${cardHeight}px`);
+  });
+}
+
+// How much wider a card looks than its slice of the ring at angle theta, both
+// measured across the line of sight from the camera.
+function tunnelSpacingRatio(theta) {
+  const { radius, perspective } = tunnelState;
+  const x = -radius * Math.sin(theta);
+  const z = -radius * Math.cos(theta);
+  const sightX = x;
+  const sightZ = z - perspective;
+  const sight = Math.hypot(sightX, sightZ);
+  const ringX = -Math.cos(theta);
+  const ringZ = Math.sin(theta);
+  const faceAngle = theta * (1 - TUNNEL.face);
+  const cardX = -Math.cos(faceAngle);
+  const cardZ = Math.sin(faceAngle);
+  const ringAcross = Math.abs(ringX * sightZ - ringZ * sightX) / sight;
+  const cardAcross = Math.abs(cardX * sightZ - cardZ * sightX) / sight;
+  return cardAcross / Math.max(ringAcross, 0.18);
+}
+
+// Angle between two neighbouring card centres, stepping from `from` in `direction`.
+function tunnelStep(from, widthA, widthB, direction) {
+  const arc = (widthA + widthB) / 2 + tunnelState.gap;
+  let step = arc / tunnelState.radius;
+  for (let i = 0; i < 5; i += 1) {
+    step = (arc * tunnelSpacingRatio(from + (direction * step) / 2)) / tunnelState.radius;
+  }
+  return step;
+}
+
+// The step from card i to i+1 that ends exactly on the centre line, so the
+// layout does not jump when the next card becomes the anchor.
+function tunnelCentreStep(index) {
+  const { cards } = tunnelState;
+  const arc = (cards[index].width + cards[(index + 1) % cards.length].width) / 2 + tunnelState.gap;
+  let step = arc / tunnelState.radius;
+  for (let i = 0; i < 6; i += 1) step = (arc * tunnelSpacingRatio(-step / 2)) / tunnelState.radius;
+  return step;
+}
+
+function placeTunnelCard(card, theta, elapsed) {
+  const degrees = Math.abs(theta) / DEG;
+  // No fade: cards swing out past the screen edge and are only hidden once
+  // they are off screen, just before they would reach the camera plane.
+  card.element.style.visibility = degrees < 112 ? "visible" : "hidden";
+  card.element.style.setProperty("--angle", `${(theta / DEG).toFixed(3)}deg`);
+  card.element.style.setProperty("--face", `${((-theta / DEG) * TUNNEL.face).toFixed(3)}deg`);
+  const liftTarget = card.element === tunnelState.hovered ? 60 : 0;
+  card.lift += (liftTarget - card.lift) * Math.min(1, elapsed * 8);
+  card.element.style.setProperty("--lift", `${card.lift.toFixed(1)}px`);
+}
+
+function renderTunnel(now) {
+  const state = tunnelState;
+  const elapsed = Math.min(0.05, (now - state.last) / 1000);
+  state.last = now;
+  const { cards } = state;
+  const count = cards.length;
+
+  const edge = Math.sign(state.pointerX) * Math.abs(state.pointerX) ** 1.6;
+  let target = TUNNEL.idleSpeed * (1 - Math.abs(edge)) - edge * TUNNEL.steerSpeed;
+  if (state.hovered) target *= 0.08;
+  if (reducedMotion.matches) target = 0;
+  state.speed += (target - state.speed) * Math.min(1, elapsed * 3);
+  state.tilt += (state.tiltTarget - state.tilt) * Math.min(1, elapsed * 4);
+  tunnelRing.style.transform = `rotateX(${state.tilt.toFixed(3)}deg)`;
+
+  const anchorBefore = ((Math.floor(state.position) % count) + count) % count;
+  state.position += (state.speed * DEG * elapsed) / tunnelCentreStep(anchorBefore);
+  const fraction = state.position - Math.floor(state.position);
+  const anchor = ((Math.floor(state.position) % count) + count) % count;
+  const anchorTheta = -fraction * tunnelCentreStep(anchor);
+
+  placeTunnelCard(cards[anchor], anchorTheta, elapsed);
+  const forward = Math.ceil((count - 1) / 2);
+  let theta = anchorTheta;
+  for (let k = 1; k <= forward; k += 1) {
+    const previous = cards[(anchor + k - 1) % count];
+    const card = cards[(anchor + k) % count];
+    theta += tunnelStep(theta, previous.width, card.width, 1);
+    placeTunnelCard(card, theta, elapsed);
+  }
+  theta = anchorTheta;
+  for (let k = 1; k <= count - 1 - forward; k += 1) {
+    const previous = cards[(anchor - k + 1 + count) % count];
+    const card = cards[(anchor - k + count) % count];
+    theta -= tunnelStep(theta, previous.width, card.width, -1);
+    placeTunnelCard(card, theta, elapsed);
   }
 
-  requestAnimationFrame(updateStats);
+  state.frame = requestAnimationFrame(renderTunnel);
 }
 
-if (reducedMotion.matches) {
-  showFinalStats();
-} else {
-  statCounters.forEach((element) => {
-    element.textContent = formatStatValue(element, Number(element.dataset.start));
-  });
-
-  const statsObserver = new IntersectionObserver(
-    ([entry]) => {
-      if (!entry.isIntersecting) return;
-      statsObserver.unobserve(stats);
-      animateStats();
-    },
-    { threshold: 0.45, rootMargin: "0px 0px -25% 0px" }
-  );
-  statsObserver.observe(stats);
+// Runs only while the hero is on screen and the tab is visible.
+function syncTunnelLoop() {
+  const shouldRun = tunnelState.visible && !document.hidden;
+  if (shouldRun && !tunnelState.frame) {
+    tunnelState.last = performance.now();
+    tunnelState.frame = requestAnimationFrame(renderTunnel);
+  } else if (!shouldRun && tunnelState.frame) {
+    cancelAnimationFrame(tunnelState.frame);
+    tunnelState.frame = 0;
+  }
 }
 
-const workflow = document.querySelector(".workflow");
-
-if (!reducedMotion.matches) {
-  workflow.classList.add("has-card-stagger");
-
-  const workflowObserver = new IntersectionObserver(
-    ([entry]) => {
-      if (!entry.isIntersecting) return;
-      workflowObserver.unobserve(workflow);
-      workflow.classList.add("is-card-staggered");
-
-      window.setTimeout(() => {
-        workflow.classList.remove("has-card-stagger", "is-card-staggered");
-      }, 800);
-    },
-    { threshold: 0.35, rootMargin: "0px 0px -25% 0px" }
-  );
-
-  workflowObserver.observe(workflow);
+buildTunnel();
+// Centre the ring midway between the bottom of the title block (the pill) and
+// the top of the head, so the far cards sit with equal space above and below.
+// Measured from layout boxes (offsetTop/offsetHeight), which ignore the intro's
+// translate/scale, so it is correct before the intro has played.
+function placeTunnel() {
+  const copyBottom = heroCopy.offsetTop + heroCopy.offsetHeight;
+  const headTop = heroPortrait.offsetTop + heroPortrait.offsetHeight * PORTRAIT_HEAD_TOP;
+  if (headTop <= copyBottom) return; // not laid out yet (or no room): keep the CSS default
+  hero.style.setProperty("--ring-y", `${Math.round((copyBottom + headTop) / 2)}px`);
 }
 
-// Phone-only "How I Work" grid: 2×2 by default; tapping a card switches to a
-// 1 + 3 layout (open card full width on top, the rest in one row below). One
-// card open at a time. Layout changes are animated with FLIP via the Web
-// Animations API; desktop keeps the original list and has no interaction.
-const workflowList = workflow.querySelector("ol");
-const workflowCards = [...workflowList.children];
-const phoneLayout = window.matchMedia("(max-width: 580px)");
-const workflowEase = "cubic-bezier(0.22, 1, 0.36, 1)";
-let expandedWorkflowCard = null;
-
-function syncWorkflowCardState() {
-  const isPhone = phoneLayout.matches;
-  // Switches the phone grid between the 2×2 and the 1 + 3 layouts.
-  workflowList.classList.toggle("has-expanded", isPhone && Boolean(expandedWorkflowCard));
-  workflowCards.forEach((card) => {
-    card.classList.toggle("is-expanded", isPhone && card === expandedWorkflowCard);
-    if (isPhone) {
-      card.setAttribute("role", "button");
-      card.tabIndex = 0;
-      card.setAttribute("aria-expanded", String(card === expandedWorkflowCard));
-    } else {
-      card.removeAttribute("role");
-      card.removeAttribute("tabindex");
-      card.removeAttribute("aria-expanded");
-    }
-  });
+function layoutTunnel() {
+  sizeTunnel();
+  placeTunnel();
 }
 
-function toggleWorkflowCard(card) {
-  const previous = expandedWorkflowCard;
-  expandedWorkflowCard = previous === card ? null : card;
+layoutTunnel();
+window.addEventListener("resize", layoutTunnel);
+heroPortrait.addEventListener("load", placeTunnel);
+document.fonts?.ready.then(placeTunnel);
+new IntersectionObserver(([entry]) => {
+  tunnelState.visible = entry.isIntersecting;
+  syncTunnelLoop();
+}).observe(hero);
+document.addEventListener("visibilitychange", syncTunnelLoop);
 
-  if (reducedMotion.matches) {
-    syncWorkflowCardState();
+hero.addEventListener("pointermove", (event) => {
+  if (!finePointer.matches || reducedMotion.matches) return;
+  const bounds = hero.getBoundingClientRect();
+  const relativeX = (event.clientX - bounds.left) / bounds.width - 0.5;
+  tunnelState.pointerX = relativeX * 2;
+  tunnelState.tiltTarget = (((event.clientY - bounds.top) / bounds.height) * 2 - 1) * -4;
+  const relativeY = (event.clientY - bounds.top) / bounds.height - 0.5;
+  heroPortrait.style.setProperty("--portrait-x", `${(relativeX * 36).toFixed(1)}px`);
+  heroPortrait.style.setProperty("--portrait-y", `${(relativeY * 14).toFixed(1)}px`);
+  heroPortrait.style.setProperty("--portrait-tilt", `${(relativeX * 3).toFixed(2)}deg`);
+});
+hero.addEventListener("pointerleave", () => {
+  tunnelState.pointerX = 0;
+  tunnelState.tiltTarget = 0;
+  heroPortrait.style.setProperty("--portrait-x", "0px");
+  heroPortrait.style.setProperty("--portrait-y", "0px");
+  heroPortrait.style.setProperty("--portrait-tilt", "0deg");
+});
+
+// Page-load intro (staggered in CSS). Waits for the portrait so it does not
+// rise in half-decoded; the timer keeps a slow image from holding the page.
+function playHeroIntro() {
+  if (hero.classList.contains("is-loaded")) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => hero.classList.add("is-loaded")));
+}
+if (heroPortrait.complete) playHeroIntro();
+else heroPortrait.addEventListener("load", playHeroIntro, { once: true });
+window.setTimeout(playHeroIntro, 1500);
+
+/* ---------------------------------------------------------------------------
+   About numbers — counted by the scroll
+   While the showreel is pinned, scroll progress (0 → 1 across the pinned
+   stretch) reveals the numbers one after another and counts each one up over
+   its own slice. Scrolling back counts down again. On phones the stage is not
+   pinned, so the count simply follows the section scrolling into view.
+   --------------------------------------------------------------------------- */
+const reelSection = document.querySelector(".reel");
+const reelStats = [...document.querySelectorAll(".reel-stats > div")];
+const reelIntro = document.querySelector(".reel-intro");
+const reelSlide = document.querySelector(".reel-slide");
+const REVEAL_GAP = 48; // px between the introduction and the numbers once open
+
+// How far the numbers + showreel must slide down so they sit just under the
+// introduction. Only meaningful while the stage is pinned (desktop/tablet).
+function measureReelReveal() {
+  if (getComputedStyle(reelStage).position !== "sticky") {
+    reelSlide.style.setProperty("--reveal-shift", "0px");
     return;
   }
+  const introBottom = reelIntro.offsetTop + reelIntro.offsetHeight;
+  const shift = Math.max(0, introBottom + REVEAL_GAP - reelSlide.offsetTop);
+  reelSlide.style.setProperty("--reveal-shift", `${Math.round(shift)}px`);
+}
 
-  // First: capture current (possibly mid-animation) geometry, then settle.
-  const firstRects = workflowCards.map((item) => item.getBoundingClientRect());
-  const firstListHeight = workflowList.getBoundingClientRect().height;
-  [workflowList, ...workflowCards, ...workflowList.querySelectorAll("p")].forEach((element) =>
-    element.getAnimations().forEach((animation) => animation.cancel())
-  );
+function setReelReveal(slide, text = slide) {
+  reelStage.style.setProperty("--reveal", slide.toFixed(3));
+  reelStage.style.setProperty("--intro-in", text.toFixed(3));
+  // Hidden while closed so it never sits over (and blocks) the showreel.
+  reelIntro.style.visibility = text > 0.01 ? "visible" : "hidden";
+}
 
-  syncWorkflowCardState();
+const easeOutCubic = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 
-  // Last + Invert + Play.
-  const timing = { duration: 520, easing: workflowEase };
-  // Size changes are compensated with margin-bottom so the in-flight sizes
-  // never feed back into grid track sizing (the final layout stays fixed);
-  // the list's margin lets the content below glide instead of jumping.
-  const lastListHeight = workflowList.getBoundingClientRect().height;
-  workflowList.animate(
-    [{ marginBottom: `${firstListHeight - lastListHeight}px` }, { marginBottom: "0px" }],
-    timing
-  );
+function formatReelStat(element, value) {
+  if (element.dataset.format === "plus") return `${Math.round(value)}+`;
+  if (element.dataset.format === "millions") return `${value.toFixed(1)}M`;
+  return `${Math.round(value)}`;
+}
 
-  workflowCards.forEach((item, index) => {
-    const first = firstRects[index];
-    const last = item.getBoundingClientRect();
-    const dx = first.left - last.left;
-    const dy = first.top - last.top;
-    const resized =
-      Math.abs(first.width - last.width) > 0.5 || Math.abs(first.height - last.height) > 0.5;
-    if (!resized && Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
-
-    item.animate(
-      [
-        {
-          transform: `translate(${dx}px, ${dy}px)`,
-          width: `${first.width}px`,
-          height: `${first.height}px`,
-          marginBottom: `${last.height - first.height}px`,
-        },
-        {
-          transform: "translate(0, 0)",
-          width: `${last.width}px`,
-          height: `${last.height}px`,
-          marginBottom: "0px",
-        },
-      ],
-      timing
-    );
-
-    // Fade the revealed description in as the card opens, rather than popping.
-    if (item === expandedWorkflowCard) {
-      item.querySelector("p")?.animate(
-        [
-          { opacity: 0, transform: "translateY(4px)" },
-          { opacity: 1, transform: "translateY(0)" },
-        ],
-        { duration: 380, delay: 160, easing: workflowEase, fill: "backwards" }
-      );
-    }
+function showFinalReelStats() {
+  setReelReveal(1);
+  reelStats.forEach((element) => {
+    element.style.setProperty("--stat-in", "1");
+    element.querySelector("dd").textContent = formatReelStat(element, Number(element.dataset.stat));
   });
 }
 
-workflowCards.forEach((card) => {
-  const indicator = document.createElement("i");
-  indicator.className = "workflow-toggle";
-  indicator.setAttribute("aria-hidden", "true");
-  card.append(indicator);
-
-  card.addEventListener("click", () => {
-    if (phoneLayout.matches) toggleWorkflowCard(card);
+let reelStatsFrame = 0;
+function updateReelStats() {
+  reelStatsFrame = 0;
+  if (reducedMotion.matches) {
+    showFinalReelStats();
+    return;
+  }
+  // Progress runs from the section's top entering the bottom of the screen to
+  // the end of the pinned stretch, so the numbers are already arriving while
+  // the section scrolls in (no empty stage) and finish while it is pinned.
+  const bounds = reelSection.getBoundingClientRect();
+  const travel = Math.max(0, bounds.height - reelStage.offsetHeight); // pinned scroll distance
+  const viewport = window.innerHeight;
+  const progress = Math.min(1, Math.max(0, (viewport - bounds.top) / (viewport + travel)));
+  // Timeline: the numbers come in one after another and count up (from 20%,
+  // done by ~54%); then the introduction opens and holds to the end.
+  // The numbers + showreel slide down first (55–85%); the text fades in from
+  // 70%, when the slide has already cleared the space (no overlap).
+  setReelReveal(
+    easeOutCubic((progress - 0.55) / 0.3),
+    easeOutCubic((progress - 0.7) / 0.16)
+  );
+  reelStats.forEach((element, index) => {
+    const start = 0.2 + index * 0.07;
+    const span = 0.2;
+    const t = easeOutCubic((progress - start) / span);
+    element.style.setProperty("--stat-in", Math.min(1, t * 1.6).toFixed(3));
+    element.querySelector("dd").textContent = formatReelStat(
+      element,
+      Number(element.dataset.stat) * t
+    );
   });
-  card.addEventListener("keydown", (event) => {
-    if (!phoneLayout.matches || (event.key !== "Enter" && event.key !== " ")) return;
-    event.preventDefault();
-    toggleWorkflowCard(card);
-  });
-});
+}
 
-phoneLayout.addEventListener("change", () => {
-  expandedWorkflowCard = null;
-  syncWorkflowCardState();
-});
-syncWorkflowCardState();
+function queueReelStats() {
+  if (!reelStatsFrame) reelStatsFrame = requestAnimationFrame(updateReelStats);
+}
+
+window.addEventListener("scroll", queueReelStats, { passive: true });
+measureReelReveal();
+window.addEventListener("resize", measureReelReveal);
+document.fonts?.ready.then(measureReelReveal);
+window.addEventListener("resize", queueReelStats);
+reducedMotion.addEventListener("change", queueReelStats);
+updateReelStats();
 
 // EmailJS public key (safe to ship: it only allows sending through the
 // configured template). The SDK loads with `defer` from index.html, and in the
@@ -1925,7 +2164,6 @@ const EMAILJS_PUBLIC_KEY = "PSLVaeR7Fv7l-KVyg";
 
 const contactToggle = document.querySelector(".contact-toggle");
 const contactSwitcher = document.querySelector(".contact-switcher");
-const contactSocials = document.querySelector(".contact-socials");
 const contactForm = document.querySelector(".contact-form");
 const formStatus = document.querySelector(".form-status");
 const formSubmitButton = contactForm.querySelector(".form-submit");
@@ -1934,11 +2172,11 @@ const successTitle = contactForm.querySelector("[data-success-title]");
 const successCopy = contactForm.querySelector("[data-success-copy]");
 let successResetTimer = null;
 
+// The form opens below the Contact pills: the switcher animates from 0 to
+// the form's height. Closed, it takes no space.
 function sizeContactPanel() {
-  const activePanel = contactSwitcher.classList.contains("is-form")
-    ? contactForm
-    : contactSocials;
-  const panelHeight = Math.ceil(activePanel.getBoundingClientRect().height);
+  const isOpen = contactSwitcher.classList.contains("is-form");
+  const panelHeight = isOpen ? Math.ceil(contactForm.getBoundingClientRect().height) : 0;
   contactSwitcher.style.setProperty("--contact-panel-height", `${panelHeight}px`);
 }
 
@@ -1946,9 +2184,8 @@ contactToggle.addEventListener("click", () => {
   const showForm = !contactSwitcher.classList.contains("is-form");
   contactSwitcher.classList.toggle("is-form", showForm);
   contactToggle.setAttribute("aria-expanded", String(showForm));
-  contactSocials.setAttribute("aria-hidden", String(showForm));
   contactForm.setAttribute("aria-hidden", String(!showForm));
-  contactToggle.querySelector("span").textContent = showForm ? "Back to Socials" : "Get in Touch";
+  contactToggle.querySelector("span").textContent = showForm ? "Close" : "Get in Touch";
   requestAnimationFrame(sizeContactPanel);
 
   if (showForm) contactForm.querySelector("input").focus({ preventScroll: true });
@@ -2002,7 +2239,6 @@ contactForm.addEventListener("submit", async (event) => {
 });
 
 const contactPanelObserver = new ResizeObserver(() => sizeContactPanel());
-contactPanelObserver.observe(contactSocials);
 contactPanelObserver.observe(contactForm);
 
 window.addEventListener("resize", () => requestAnimationFrame(sizeContactPanel));

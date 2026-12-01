@@ -26,19 +26,6 @@
     "concept": "An end-to-end commercial project for AI Century, built around a clean, Apple-inspired SaaS visual aesthetic.\n\nStarting from the initial concept and creative direction through to final production, the video breaks down the platform's features into clear, visually engaging segments, demonstrating what the product can do and how it delivers value."
   },
   {
-    "id": "commercial-02",
-    "title": "The Life & Career of Macaulay Culkin (Test Project)",
-    "category": "Commercial",
-    "meta": "Campaign Edit",
-    "video": "https://player.vimeo.com/video/1191103532",
-    "tone": "mono",
-    "client": "Ming",
-    "role": "Video Editor & Motion Designer",
-    "year": "2026",
-    "tools": "Adobe After Effects, Premiere Pro",
-    "concept": "A documentary-style motion design project exploring the life and career of Macaulay Culkin, created as a trial project for Ming.\n\nFollowing the provided script, I developed a series of detailed animations and visual sequences inspired by Vox-style editorial storytelling. The visual direction combines expressive typography, layered paper textures, VHS aesthetics, and vintage-inspired elements to create a nostalgic, archival feel while keeping the narrative engaging and visually cohesive."
-  },
-  {
     "id": "commercial-01",
     "title": "Trip.com – Brand Concept & Commercial",
     "category": "Commercial",
@@ -115,6 +102,19 @@
     "year": "2025",
     "tools": "Adobe Premiere Pro, After Effects",
     "concept": "An interview-based video project featuring a chef, exploring the personal stories and experiences behind an ordinary individual's life.\n\nCombining filming and editing, I selected compelling questions and meaningful moments from the original interview to create a curated video feature. Through thoughtful pacing, music, and visual storytelling, the project aims to spark curiosity, reveal the human stories behind everyday people, and make their experiences engaging and relatable to audiences."
+  },
+  {
+    "id": "commercial-02",
+    "title": "The Life & Career of Macaulay Culkin (Test Project)",
+    "category": "Documentary",
+    "meta": "Long Form",
+    "video": "https://player.vimeo.com/video/1191103532",
+    "tone": "mono",
+    "client": "Ming",
+    "role": "Video Editor & Motion Designer",
+    "year": "2026",
+    "tools": "Adobe After Effects, Premiere Pro",
+    "concept": "A documentary-style motion design project exploring the life and career of Macaulay Culkin, created as a trial project for Ming.\n\nFollowing the provided script, I developed a series of detailed animations and visual sequences inspired by Vox-style editorial storytelling. The visual direction combines expressive typography, layered paper textures, VHS aesthetics, and vintage-inspired elements to create a nostalgic, archival feel while keeping the narrative engaging and visually cohesive."
   },
   {
     "id": "documentary-01",

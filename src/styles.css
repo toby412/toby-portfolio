@@ -13,6 +13,15 @@
   --ease-premium: cubic-bezier(0.22, 1, 0.36, 1);
   --eyebrow-size: 10px;
   --eyebrow-spacing: 0.4em;
+  --about-bg: #e4e3df;
+  --orange: #e8890c; /* accent orange (form submit hover) */
+  /* Closing area: warm yellow → orange, the showreel cover's tones. The footer
+     bar continues in the gradient's last colour. */
+  --footer-bg: linear-gradient(to bottom, #f6d36a 0%, #f0b23d 55%, #e8890c 100%);
+  --footer-bg-end: #e8890c;
+  --orange-ink: #3b2200; /* text on --orange: 5.6:1 contrast */
+  --cream: #fbf1df; /* buttons and cards on --orange */
+  --glow-yellow: #f4e092; /* .hero-glow's colour */
   font-family:
     -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
 }
@@ -78,6 +87,19 @@ textarea:focus-visible {
   justify-content: space-between;
   padding: 18px clamp(18px, 3.5vw, 46px);
   color: rgba(25, 24, 22, 0.74);
+  transition:
+    opacity 420ms var(--ease-premium),
+    transform 420ms var(--ease-premium),
+    visibility 420ms;
+}
+
+/* Hidden while the hero fills the screen (main.js toggles the class); it
+   still appears if a keyboard user tabs into it. */
+.site-header.is-hidden:not(:focus-within) {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-14px);
+  pointer-events: none;
 }
 
 .mark {
@@ -143,72 +165,6 @@ textarea:focus-visible {
   white-space: nowrap;
 }
 
-.hero {
-  position: relative;
-  width: 100%;
-  min-height: 100svh;
-  overflow: hidden;
-  background: #f2f2f0;
-  padding: 0;
-}
-
-.hero::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 2;
-  height: 40%;
-  background: linear-gradient(
-    to bottom,
-    rgba(251, 250, 246, 0) 0%,
-    rgba(251, 250, 246, 0.12) 34%,
-    rgba(251, 250, 246, 0.6) 74%,
-    var(--paper) 100%
-  );
-  pointer-events: none;
-}
-
-.hero-media {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  overflow: hidden;
-  transition: filter 240ms var(--ease-premium);
-}
-
-.hero-media iframe {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 177.78vh;
-  min-width: 100%;
-  height: 100vh;
-  min-height: 56.25vw;
-  border: 0;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
-.hero-copy {
-  position: absolute;
-  top: clamp(76px, 12vh, 112px);
-  left: 50%;
-  z-index: 3;
-  width: min(100% - 40px, 860px);
-  transform: translateX(-50%);
-  text-align: center;
-}
-
-.hero-copy.reveal {
-  transform: translate(-50%, 24px);
-}
-
-.hero-copy.reveal.is-visible {
-  transform: translate(-50%, 0);
-}
-
 .eyebrow {
   margin: 0 0 16px;
   color: var(--accent-strong);
@@ -219,87 +175,654 @@ textarea:focus-visible {
   text-transform: uppercase;
 }
 
-h1,
 h2,
 h3,
 p {
   margin-top: 0;
 }
 
-h1 {
-  margin-bottom: 16px;
-  font-size: clamp(68px, 8.2vw, 118px);
-  line-height: 0.86;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-shadow: 0 14px 40px rgba(255, 255, 255, 0.3);
+/* ---------------------------------------------------------------------------
+   Hero — a 3D tunnel of project thumbnails around the portrait
+   The ring is built and animated by src/main.js (see "Hero tunnel"). Every
+   card has the same height; its width follows the video (16:9 or 9:16).
+   --------------------------------------------------------------------------- */
+.hero {
+  --ring-y: 53%; /* vertical centre of the tunnel; main.js sets it in px (see placeTunnel) */
+  position: relative;
+  height: 100svh;
+  min-height: 620px;
+  overflow: hidden;
+  /* Darker at the top and bottom edges, brightest across the tunnel. */
+  background: linear-gradient(
+    to bottom,
+    #d9d8d3 0%,
+    #eeede9 22%,
+    #f9f8f5 var(--ring-y),
+    #ecebe7 80%,
+    var(--about-bg) 100%
+  );
 }
 
-h1 span {
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.hero-role {
-  margin: 0;
-  color: #555;
-  font-size: clamp(14px, 1.25vw, 19px);
-  font-weight: 400;
-}
-
-.hero-play-cursor {
-  display: none;
-}
-
-.hero-bottom {
+/* Light from above: the soft lower part of a wide yellow ellipse whose centre
+   sits above the top edge. Drawn as a radial gradient with a long, eased
+   falloff (it reads like a blurred colour block) rather than with
+   filter: blur(), which is costly to repaint over the animating tunnel. */
+.hero-glow {
   position: absolute;
+  top: -7svh;
   left: 50%;
-  bottom: 28px;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  color: rgba(25, 24, 22, 0.3);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  width: min(175vw, 2800px);
+  height: 46svh;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transform-origin: 50% 0;
+}
+
+/* After the intro the light slowly swells and fades, like breathing. Only
+   opacity and scale animate, so it stays cheap over the moving tunnel. */
+.hero-glow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 0;
+  animation: glowBreathe 7s ease-in-out 2.2s infinite alternate both;
+  background: radial-gradient(
+    ellipse 50% 100% at 50% 0%,
+    var(--glow-yellow) 0%,
+    rgba(244, 224, 146, 0.92) 22%,
+    rgba(245, 229, 165, 0.7) 42%,
+    rgba(246, 236, 190, 0.42) 62%,
+    rgba(247, 242, 220, 0.16) 80%,
+    rgba(248, 246, 238, 0) 100%
+  );
+}
+
+@keyframes glowBreathe {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+
+  to {
+    opacity: 0.62;
+    scale: 0.9 0.84;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-glow::before {
+    animation: none !important;
+  }
+}
+
+.hero-tunnel {
+  position: absolute;
+  inset: 0;
+  perspective: var(--tunnel-perspective, 900px);
+  perspective-origin: 50% var(--ring-y);
+}
+
+.hero-ring {
+  position: absolute;
+  top: var(--ring-y);
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+}
+
+.tunnel-card {
+  position: absolute;
+  top: calc(var(--card-h) / -2);
+  left: calc(var(--card-w) / -2);
+  width: var(--card-w);
+  height: var(--card-h);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: #dcdad4;
+  box-shadow: 0 18px 40px rgba(30, 26, 20, 0.12);
+  cursor: pointer;
+  backface-visibility: hidden;
+  /* --angle places the card on the ring; --face turns it partway back toward
+     the camera; --lift brings a hovered card forward. All set per frame. */
+  transform: rotateY(var(--angle, 0deg)) translateZ(calc(var(--radius) * -1))
+    rotateY(var(--face, 0deg)) translateZ(var(--lift, 0px));
+}
+
+.tunnel-card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 600ms var(--ease-premium);
+}
+
+.tunnel-card.is-hovered img {
+  transform: scale(1.04);
+}
+
+.tunnel-card-label {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 26px 10px 9px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.62), transparent);
+  color: #ffffff;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: left;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 300ms var(--ease-premium),
+    transform 300ms var(--ease-premium);
+}
+
+.tunnel-card.is-hovered .tunnel-card-label,
+.tunnel-card:focus-visible .tunnel-card-label {
+  opacity: 1;
+  transform: none;
+}
+
+.tunnel-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.hero-copy {
+  position: absolute;
+  top: clamp(92px, 15vh, 150px);
+  left: 50%;
+  z-index: 3;
+  width: min(100% - 40px, 900px);
+  text-align: center;
+  pointer-events: none;
   transform: translateX(-50%);
 }
 
-.hero-bottom i {
-  display: block;
-  width: 1px;
-  height: 30px;
-  background: var(--accent);
-  transform-origin: top;
-  animation: scrollPulse 1.8s ease-in-out infinite;
+/* Name and slogan: one serif, one size, tight and slightly elongated. */
+.hero-copy h1 {
+  margin: 0;
+  color: var(--ink);
+  font-family: "Times New Roman", Times, "Songti TC", serif;
+  font-size: clamp(28px, 3.1vw, 46px);
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: -0.065em;
+  transform: scaleY(1.08);
+  transform-origin: top center;
 }
 
-@keyframes scrollPulse {
-  0%,
-  100% {
-    transform: scaleY(0.45);
-    opacity: 0.35;
-  }
+/* ---------------------------------------------------------------------------
+   Pill — the site's one button style (hero "Selected works", the Contact row,
+   the form's submit). Glow yellow with ink text; on hover it turns ink with
+   white text. Every pill ends in .pill-arrow, a CSS arrow whose shaft grows
+   on hover, which widens the pill symmetrically when it is centred. On the
+   orange closing area the colours switch to cream / brown (see below).
+   --------------------------------------------------------------------------- */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 42px;
+  padding: 0 18px 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--glow-yellow);
+  box-shadow: 0 8px 24px rgba(150, 110, 20, 0.18);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 300ms var(--ease-premium),
+    color 300ms var(--ease-premium),
+    box-shadow 300ms var(--ease-premium),
+    scale 200ms var(--ease-premium);
+}
 
-  50% {
-    transform: scaleY(1);
-    opacity: 1;
-  }
+.pill:hover,
+.pill:focus-visible {
+  background-color: var(--ink);
+  box-shadow: 0 12px 30px rgba(25, 24, 22, 0.22);
+  color: #ffffff;
+}
+
+.pill:active {
+  scale: 0.97;
+}
+
+.pill-arrow {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 12px;
+  transition: width 420ms var(--ease-premium);
+}
+
+.pill-arrow::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 1px;
+  left: 0;
+  height: 1.8px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: translateY(-50%);
+}
+
+.pill-arrow::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 1px;
+  width: 7px;
+  height: 7px;
+  border-top: 1.8px solid currentColor;
+  border-right: 1.8px solid currentColor;
+  border-radius: 1px;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.pill:hover .pill-arrow,
+.pill:focus-visible .pill-arrow {
+  width: 34px;
+}
+
+/* Hero: under the title. */
+.hero-pill {
+  margin-top: clamp(20px, 3svh, 30px);
+  pointer-events: auto; /* the rest of .hero-copy lets the pointer through to the tunnel */
+}
+
+.hero .hero-pill:active {
+  scale: 0.97;
+}
+
+.hero-copy h1 span {
+  display: block;
+  /* Each line: solid ink on top, easing into a light grey from about the lower
+     third, so the descenders end palest. Grey, not transparent. */
+  background: linear-gradient(to bottom, var(--ink) 0%, var(--ink) 52%, #a6a4a0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* The portrait stands in the tunnel; its body fades out under the bio, whose
+   first lines sit over the fade. The sides fade too, where the photo is cropped. */
+.hero-portrait {
+  position: absolute;
+  bottom: calc(clamp(56px, 13vh, 130px) + 46px);
+  left: 50%;
+  z-index: 2;
+  width: auto;
+  height: min(27svh, 60vw);
+  pointer-events: none;
+  transform: translateX(-50%) translate3d(var(--portrait-x, 0px), var(--portrait-y, 0px), 0)
+    rotate(var(--portrait-tilt, 0deg));
+  transition: transform 700ms var(--ease-premium);
+  -webkit-mask-image:
+    linear-gradient(to bottom, #000 52%, transparent 96%),
+    linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, #000 52%, transparent 96%),
+    linear-gradient(to right, transparent 0%, #000 14%, #000 86%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.hero-bio {
+  position: absolute;
+  bottom: clamp(56px, 13vh, 130px);
+  left: 50%;
+  z-index: 3;
+  width: min(100% - 40px, 450px);
+  margin: 0;
+  /* Same voice as the About labels: Arial, tight tracking, grey gradient.
+     The gradient repeats every line (background-size = one line box) so
+     each line fades the same way rather than the whole block once. */
+  background: linear-gradient(to bottom, #58595b 15%, #8a8b8d 100%) 0 0 / 100% 1.55em repeat-y;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  font-size: 15px;
+  letter-spacing: -0.05em;
+  line-height: 1.55;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+/* Page-load intro: each piece rises out of a blur, staggered. Uses the
+   individual translate / scale properties so it composes with each element's
+   own transform (centring, portrait drift, the title's scaleY). */
+.hero-intro {
+  opacity: 0;
+  filter: blur(6px);
+  translate: 0 26px;
+  transition:
+    opacity 1100ms var(--ease-premium),
+    translate 1100ms var(--ease-premium),
+    filter 1100ms var(--ease-premium);
+}
+
+.hero-tunnel.hero-intro {
+  filter: blur(10px);
+  translate: none;
+  scale: 1.08;
+  transition-property: opacity, scale, filter;
+  transition-duration: 1600ms;
+}
+
+.hero-glow.hero-intro {
+  filter: none;
+  translate: none;
+  scale: 0.6;
+  transition-property: opacity, scale;
+  transition-duration: 2000ms;
+}
+
+.hero-copy h1 span:nth-child(1) {
+  transition-delay: 250ms;
+}
+
+.hero-copy h1 span:nth-child(2) {
+  transition-delay: 420ms;
+}
+
+.hero-pill.hero-intro {
+  /* Overrides the .hero-intro shorthand so the hover colours keep their own
+     timing; only the intro properties wait for the stagger. */
+  transition:
+    scale 200ms var(--ease-premium),
+    background-color 300ms var(--ease-premium),
+    color 300ms var(--ease-premium),
+    box-shadow 300ms var(--ease-premium),
+    opacity 1100ms var(--ease-premium) 540ms,
+    translate 1100ms var(--ease-premium) 540ms,
+    filter 1100ms var(--ease-premium) 540ms;
+}
+
+.hero-portrait.hero-intro {
+  scale: 0.96;
+  translate: 0 40px;
+  /* The intro properties wait for the stagger; transform carries the pointer
+     drift and must start at once (a delay here restarts on every pointer move,
+     so the portrait never moved). */
+  transition:
+    opacity 1100ms var(--ease-premium) 650ms,
+    translate 1100ms var(--ease-premium) 650ms,
+    scale 1100ms var(--ease-premium) 650ms,
+    filter 1100ms var(--ease-premium) 650ms,
+    transform 900ms var(--ease-premium);
+}
+
+.hero-bio.hero-intro {
+  transition-delay: 900ms;
+}
+
+.hero.is-loaded .hero-intro {
+  opacity: 1;
+  filter: none;
+  translate: 0 0;
+  scale: 1;
+}
+
+/* ---------------------------------------------------------------------------
+   About — numbers above the showreel
+   .reel is taller than the screen; .reel-stage sticks while it scrolls past,
+   and main.js maps that scroll progress onto the counters ("About numbers").
+   The player sits flush with the bottom of the stage: rounded top corners,
+   square bottom, whole 16:9 frame (no crop).
+   --------------------------------------------------------------------------- */
+.reel {
+  position: relative;
+  height: 280svh; /* numbers count, then the introduction opens, then a short hold */
+  /* Starts in the hero's grey and darkens to a mid grey toward the end; the
+     pinned stage scrolls through it, so the room slowly dims as you read. */
+  background: linear-gradient(
+    to bottom,
+    var(--about-bg) 0%,
+    var(--about-bg) 30%,
+    #c9c7c2 65%,
+    #a9a7a2 100%
+  );
+}
+
+.reel-stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 560px;
+  overflow: hidden; /* the showreel slides partly below the bottom edge */
+}
+
+/* Numbers + showreel, bottom-aligned; slides down by --reveal × --reveal-shift
+   (measured in main.js) as the introduction opens above it. */
+.reel-slide {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(28px, 4.5svh, 48px);
+  transform: translateY(calc(var(--reveal, 0) * var(--reveal-shift, 0px)));
+}
+
+.reel-intro {
+  position: absolute;
+  top: clamp(96px, 13svh, 136px);
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr);
+  gap: clamp(32px, 5vw, 80px);
+  width: min(100% - 48px, 1000px);
+  opacity: var(--intro-in, 0);
+  transform: translate(-50%, calc((1 - var(--intro-in, 0)) * 36px));
+}
+
+/* Same serif treatment as the hero title and Work headings. */
+.reel-intro-statement {
+  margin: 0;
+  font-family: "Times New Roman", Times, "Songti TC", serif;
+  font-size: clamp(36px, 3.9vw, 58px);
+  line-height: 1.02;
+  letter-spacing: -0.055em;
+  transform: scaleY(1.08);
+  transform-origin: top;
+}
+
+/* The gradient is painted per line: an inline span with
+   box-decoration-break: clone gets its own background box on every line it
+   wraps to, sized to the glyphs (descenders included). A repeating gradient
+   on the block put the "y" tail of line 1 into the dark top of line 2. */
+.reel-intro-statement span {
+  padding: 0 0.1em 0.12em 0;
+  background: linear-gradient(to bottom, var(--ink) 0%, var(--ink) 48%, #8d8b86 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: transparent;
+}
+
+/* Body in the hero bio's voice: Arial, tight, grey gradient per line. */
+.reel-intro-body > p {
+  margin: 0 0 1em;
+  background: linear-gradient(to bottom, #3e3f41 15%, #6c6d6f 100%) 0 0 / 100% 1.55em repeat-y;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  letter-spacing: -0.04em;
+}
+
+.reel-clients {
+  margin-top: clamp(18px, 3svh, 28px);
+}
+
+.reel-clients-label {
+  margin: 0 0 12px;
+  color: #6c6d6f;
+  font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  font-size: 13px;
+  letter-spacing: -0.04em;
+}
+
+/* Client logos: all greyscale circles of one size (prepared that way). */
+.reel-clients ul {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reel-clients img {
+  display: block;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgba(25, 24, 22, 0.12);
+  opacity: 0.88;
+  transition: opacity 240ms var(--ease-premium), transform 240ms var(--ease-premium);
+}
+
+.reel-clients img:hover {
+  opacity: 1;
+  transform: translateY(-2px);
+}
+
+.reel-stats {
+  display: flex;
+  gap: clamp(64px, 13vw, 210px);
+  margin: 0;
+  text-align: center;
+}
+
+/* Each column reads lead / number / unit ("I've edited / 250+ / projects").
+   The DOM keeps <dt> first, as <dl> requires; display: contents lets its two
+   spans sit above and below the <dd>. --stat-in (0 → 1) is driven by the scroll. */
+.reel-stats > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  opacity: var(--stat-in, 0);
+  transform: translateY(calc((1 - var(--stat-in, 0)) * 28px));
+}
+
+.reel-stats dt {
+  display: contents;
+}
+
+.reel-stat-lead {
+  order: 0;
+}
+
+.reel-stats dd {
+  order: 1;
+}
+
+.reel-stat-unit {
+  order: 2;
+}
+
+/* All parts fade from dark grey to a lighter grey toward the bottom. */
+.reel-stats dd,
+.reel-stat-lead,
+.reel-stat-unit {
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.reel-stats dd {
+  margin: 0;
+  padding: 0 0.04em;
+  /* Accent orange, deep at the top easing to a light orange at the bottom. */
+  background-image: linear-gradient(to bottom, #e98300 8%, #f8c06a 100%);
+  font-family: "Times New Roman", Times, serif;
+  font-size: clamp(56px, 5.6vw, 88px);
+  font-variant-numeric: tabular-nums;
+  line-height: 0.92;
+  letter-spacing: -0.06em;
+  transform: scaleY(1.08);
+}
+
+/* Arial with very tight tracking (-72 in Illustrator = -0.072em). */
+.reel-stat-lead,
+.reel-stat-unit {
+  background-image: linear-gradient(to bottom, #58595b 0%, #7c7d7f 100%);
+  font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  font-size: clamp(18px, 1.75vw, 26px);
+  line-height: 1.1;
+  letter-spacing: -0.072em;
+}
+
+.reel-stat-lead {
+  margin-bottom: 0.3em;
+}
+
+.reel-stat-unit {
+  margin-top: 0.1em;
+}
+
+.reel-player {
+  position: relative;
+  flex: none;
+  width: min(76vw, calc((100svh - 280px) * 16 / 9));
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 22px 22px 0 0;
+  background: #111111;
+  box-shadow: 0 0 70px rgba(37, 32, 24, 0.16);
+  cursor: pointer;
+}
+
+.reel-player:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.reel-media {
+  position: absolute;
+  inset: 0;
+}
+
+.reel-media iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  pointer-events: none;
+}
+
+/* Follow-cursor play badge over the showreel (fine pointers only). */
+.reel-play-cursor {
+  display: none;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .hero[data-video] {
+  .reel-player {
     cursor: none;
   }
 
-  .hero[data-video]:hover .hero-media {
-    filter: brightness(1.04);
-  }
-
-  .hero-play-cursor {
+  .reel-play-cursor {
     position: fixed;
     top: 0;
     left: 0;
@@ -310,7 +833,7 @@ h1 span {
     will-change: transform;
   }
 
-  .hero-play-cursor-inner {
+  .reel-play-cursor-inner {
     width: 46px;
     height: 46px;
     color: rgba(255, 255, 255, 0.9);
@@ -319,10 +842,9 @@ h1 span {
     transition:
       opacity 240ms var(--ease-premium),
       transform 240ms var(--ease-premium);
-    will-change: opacity, transform;
   }
 
-  .hero-play-cursor-inner svg {
+  .reel-play-cursor-inner svg {
     display: block;
     width: 46px;
     height: 46px;
@@ -331,257 +853,100 @@ h1 span {
     filter: drop-shadow(0 3px 20px rgba(0, 0, 0, 0.24));
   }
 
-  .hero.is-play-cursor-visible .hero-play-cursor-inner {
+  .reel-stage.is-play-cursor-visible .reel-play-cursor-inner {
     opacity: 0.9;
     transform: translate(-50%, -50%) scale(1);
   }
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .hero-media {
-    --hero-parallax-x: 0px;
-    --hero-parallax-y: 0px;
-    transform: translate3d(var(--hero-parallax-x), var(--hero-parallax-y), 0) scale(1.05);
-    transform-origin: center;
-    will-change: transform, filter;
+@media (max-width: 580px) {
+  .hero {
+    min-height: 560px;
   }
-}
 
-.primary-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 42px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #ffffff;
-  padding: 0 18px;
-  font-size: 13px;
-  gap: 9px;
-  border: 0;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    transform 220ms var(--ease-premium),
-    box-shadow 220ms var(--ease-premium);
-}
+  .hero-copy {
+    top: clamp(84px, 13svh, 110px);
+  }
 
-.primary-link:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(245, 163, 26, 0.26);
-}
+  .hero-copy h1 {
+    font-size: clamp(22px, 6.6vw, 30px);
+  }
 
-.primary-link svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
-}
+  .hero-portrait {
+    bottom: calc(clamp(40px, 9svh, 72px) + 62px);
+  }
 
-.about {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(56px, 6vw, 72px);
-  align-items: center;
-  padding: 128px 0 124px;
-}
+  .hero-bio {
+    bottom: clamp(40px, 9svh, 72px);
+    font-size: 12px;
+  }
 
-.about-copy {
-  width: 100%;
-  max-width: 500px;
-  justify-self: end;
-}
+  /* Phones: no pinning (the stage would be mostly empty); the numbers show
+     their final values and the video sits full width under them. */
+  .reel {
+    height: auto;
+  }
 
-.about h2,
-.contact h2 {
-  line-height: 1.04;
-  font-weight: 400;
-  letter-spacing: 0;
-}
+  .reel-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+    height: auto;
+    min-height: 0;
+    padding-top: 72px;
+    overflow: visible;
+  }
 
-.about h2 {
-  margin-bottom: 28px;
-  font-size: clamp(38px, 3.8vw, 52px);
-}
+  /* Phones: everything is simply stacked and visible. */
+  .reel-intro,
+  .reel-slide {
+    position: static;
+    opacity: 1;
+    transform: none;
+  }
 
-.contact h2 {
-  font-size: clamp(38px, 4.1vw, 58px);
-}
+  .reel-intro {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    width: calc(100% - 40px);
+    margin: 0 auto;
+  }
 
-.about h2 > span,
-.about h2 strong {
-  display: block;
-  white-space: nowrap;
-}
+  .reel-intro-statement {
+    font-size: clamp(30px, 9vw, 38px);
+  }
 
-.about h2 strong,
-.contact h2 strong {
-  display: block;
-  font-weight: 600;
-}
+  .reel-stats {
+    gap: 36px;
+  }
 
-.about-copy > p:not(.eyebrow),
-.contact-copy > p:not(.eyebrow) {
-  max-width: 560px;
-  color: var(--muted);
-  font-size: 16px;
-  line-height: 1.65;
-}
+  .reel-stats dd {
+    font-size: clamp(40px, 12vw, 52px);
+  }
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 18px;
-  margin: 34px 0 0;
-  padding: 24px 0 0;
-  border-top: 1px solid var(--line);
-}
+  .reel-stats {
+    gap: 24px;
+  }
 
-.stats div {
-  display: flex;
-  flex-direction: column-reverse;
-  gap: 7px;
-}
+  .reel-stat-lead,
+  .reel-stat-unit {
+    font-size: 15px;
+  }
 
-.stats dt {
-  color: rgba(25, 24, 22, 0.42);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
+  .reel-player {
+    width: calc(100% - 24px);
+    border-radius: 16px 16px 0 0;
+  }
 
-.stats dd {
-  margin: 0;
-  color: var(--accent);
-  font-size: clamp(28px, 3.2vw, 40px);
-  font-weight: 400;
-  line-height: 1;
-}
+  .reel-stats dt {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+  }
 
-.workflow h2 {
-  width: 100%;
-  margin-right: 0;
-  margin-bottom: 18px;
-  margin-left: 0;
-  padding-left: 0;
-  font-size: clamp(27px, 2.5vw, 32px);
-  line-height: 1.08;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-align: left;
-}
-
-.workflow {
-  width: 100%;
-  max-width: 500px;
-  align-self: start;
-  justify-self: start;
-}
-
-.workflow > .eyebrow {
-  width: 100%;
-  margin: 0 0 12px;
-  padding-left: 0;
-  color: var(--accent-strong);
-  font-size: var(--eyebrow-size);
-  font-weight: 400;
-  letter-spacing: var(--eyebrow-spacing);
-  line-height: 1.4;
-  text-transform: uppercase;
-  text-align: left;
-}
-
-.workflow ol {
-  display: grid;
-  width: 100%;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.workflow li {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
-  gap: 11px;
-  align-items: center;
-  min-height: 72px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.84);
-  padding: 12px 16px;
-  box-shadow: 0 7px 20px rgba(37, 32, 24, 0.03);
-  transition:
-    transform 240ms var(--ease-premium),
-    border-color 240ms var(--ease-premium),
-    box-shadow 240ms var(--ease-premium);
-}
-
-.workflow li:hover {
-  transform: translateY(-3px);
-  border-color: rgba(245, 163, 26, 0.42);
-  box-shadow: 0 12px 28px rgba(37, 32, 24, 0.09);
-}
-
-.workflow.has-card-stagger li {
-  opacity: 0;
-  transform: translateY(10px);
-  transition:
-    opacity 480ms var(--ease-premium),
-    transform 480ms var(--ease-premium),
-    border-color 240ms var(--ease-premium),
-    box-shadow 240ms var(--ease-premium);
-}
-
-.workflow.has-card-stagger.is-card-staggered li {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.workflow.has-card-stagger.is-card-staggered li:nth-child(2) {
-  transition-delay: 90ms;
-}
-
-.workflow.has-card-stagger.is-card-staggered li:nth-child(3) {
-  transition-delay: 180ms;
-}
-
-.workflow.has-card-stagger.is-card-staggered li:nth-child(4) {
-  transition-delay: 270ms;
-}
-
-.workflow li > div {
-  min-width: 0;
-}
-
-.workflow li span {
-  color: var(--accent);
-  font-size: 22px;
-  font-weight: 600;
-  line-height: 1;
-  text-align: left;
-}
-
-.workflow h3 {
-  margin-bottom: 2px;
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.workflow p {
-  margin-bottom: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-/* Expand indicator for the phone-only 2×2 "How I Work" grid (injected by main.js). */
-.workflow-toggle {
-  display: none;
+  .reel-stats dd {
+    font-size: clamp(36px, 11vw, 48px);
+  }
 }
 
 .work {
@@ -600,13 +965,25 @@ h1 span {
 
 .category-heading h3 {
   margin-bottom: 20px;
-  font-size: clamp(34px, 4vw, 58px);
-  line-height: 1;
-  font-weight: 600;
+  padding: 0 0.1em 0.06em; /* room for overhanging glyphs under background-clip: text */
+  /* Same serif treatment as the hero title: tight, slightly elongated, ink
+     easing into light grey from about the lower third. */
+  background: linear-gradient(to bottom, var(--ink) 0%, var(--ink) 52%, #a6a4a0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: "Times New Roman", Times, "Songti TC", serif;
+  font-size: clamp(40px, 4.6vw, 66px);
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: -0.06em;
+  transform: scaleY(1.08);
+  transform-origin: top;
 }
 
+/* The serif has one weight, so the old light/bold split is dropped. */
 .category-heading h3 .heading-light {
-  font-weight: 200;
+  font-weight: inherit;
 }
 
 .category-description {
@@ -1280,57 +1657,6 @@ h1 span {
   transform: translate(-50%, -50%) scale(1);
 }
 
-.contact {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(330px, 0.75fr);
-  gap: clamp(48px, 7vw, 86px);
-  align-items: start;
-  padding: 104px 0 72px;
-}
-
-.contact-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-  margin-top: 30px;
-}
-
-.email-link {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  border: 1px solid rgba(25, 24, 22, 0.16);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.42);
-  padding: 0 17px;
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 400;
-  transition:
-    transform 220ms var(--ease-premium),
-    border-color 220ms var(--ease-premium),
-    background-color 220ms var(--ease-premium);
-}
-
-.email-link:hover {
-  transform: translateY(-2px);
-  border-color: rgba(25, 24, 22, 0.28);
-  background: rgba(255, 255, 255, 0.78);
-}
-
-.email-link svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.7;
-}
-
 .contact-switcher {
   position: relative;
   height: var(--contact-panel-height, 214px);
@@ -1338,32 +1664,10 @@ h1 span {
   transition: height 440ms var(--ease-premium);
 }
 
-.contact-panel {
-  position: absolute;
-  inset: 0 0 auto;
-  transition:
-    opacity 320ms var(--ease-premium),
-    transform 420ms var(--ease-premium),
-    visibility 320ms var(--ease-premium);
-}
-
-.contact-socials {
-  opacity: 1;
-  transform: translateY(0);
-  visibility: visible;
-}
-
 .contact-form {
   opacity: 0;
   pointer-events: none;
   transform: translateY(16px);
-  visibility: hidden;
-}
-
-.contact-switcher.is-form .contact-socials {
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-12px);
   visibility: hidden;
 }
 
@@ -1374,80 +1678,9 @@ h1 span {
   visibility: visible;
 }
 
-.contact-links {
-  display: grid;
-  gap: 14px;
-}
-
-.contact-links a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  min-height: 84px;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  background: #ffffff;
-  padding: 16px 18px;
-  transition:
-    transform 280ms var(--ease-premium),
-    border-color 280ms var(--ease-premium),
-    box-shadow 280ms var(--ease-premium);
-}
-
-.contact-links a:hover {
-  transform: translateY(-2px);
-  border-color: rgba(245, 163, 26, 0.55);
-  box-shadow: 0 8px 30px rgba(37, 32, 24, 0.07);
-}
-
-.social-card-main {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.contact-links strong {
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.social-icon {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
-  place-items: center;
-  border-radius: 12px;
-  background: #f5f5f3;
-  color: #55524d;
-}
-
-.social-icon svg,
-.external-icon,
-.footer-socials svg,
-.form-submit svg {
-  width: 20px;
-  height: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.7;
-}
-
 .icon-fill {
   fill: currentColor;
   stroke: none;
-}
-
-.external-icon {
-  color: rgba(25, 24, 22, 0.32);
-  transition: transform 220ms var(--ease-premium);
-}
-
-.contact-links a:hover .external-icon {
-  transform: translate(2px, -2px);
 }
 
 .contact-form {
@@ -1598,31 +1831,6 @@ h1 span {
   box-shadow: 0 0 0 3px rgba(245, 163, 26, 0.1);
 }
 
-.form-submit {
-  display: flex;
-  width: 100%;
-  min-height: 46px;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  border: 0;
-  border-radius: 11px;
-  background: var(--accent);
-  color: #ffffff;
-  cursor: pointer;
-  font-weight: 500;
-}
-
-.form-submit:disabled {
-  opacity: 0.65;
-  cursor: wait;
-}
-
-.form-submit svg {
-  width: 16px;
-  height: 16px;
-}
-
 .form-status {
   min-height: 18px;
   margin: 8px 0 -8px;
@@ -1631,54 +1839,156 @@ h1 span {
   text-align: center;
 }
 
-.site-footer {
-  padding: 0 20px;
-  color: rgba(25, 24, 22, 0.42);
+/* ---------------------------------------------------------------------------
+   Closing area — mirrors the hero: a centred serif line, a short note and a
+   row of pills; "Get in Touch" opens the message form below them. Contact and
+   the footer sit on a warm yellow → orange gradient (--footer-bg) with dark
+   brown text (--orange-ink); pills are off-white, brown on hover.
+   --------------------------------------------------------------------------- */
+.contact {
+  background: var(--footer-bg);
+  color: var(--orange-ink);
+  padding: clamp(96px, 14svh, 150px) 0 clamp(64px, 9svh, 96px);
+}
+
+.contact-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
+}
+
+/* Same serif as the hero title, in brown fading to a lighter brown. */
+.contact-title {
+  margin: 0;
+  /* background-clip: text only paints inside the box; with tight tracking the
+     last glyph (the "?") overhangs it, so pad the sides. */
+  padding: 0 0.12em 0.08em;
+  background: linear-gradient(to bottom, var(--orange-ink) 0%, var(--orange-ink) 52%, #8a4c06 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-family: "Times New Roman", Times, "Songti TC", serif;
+  font-size: clamp(40px, 5.4vw, 80px);
+  font-weight: 400;
+  line-height: 1.02;
+  letter-spacing: -0.06em;
+  transform: scaleY(1.08);
+}
+
+.contact-lede {
+  max-width: 460px;
+  margin: clamp(18px, 2.6svh, 26px) 0 0;
+  color: var(--orange-ink);
+  font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+  font-size: 15px;
+  line-height: 1.55;
+  letter-spacing: -0.04em;
+}
+
+.contact-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: clamp(28px, 4svh, 40px);
+}
+
+/* The form opens below the pills: the switcher's height animates from 0 to
+   the form's height (set by main.js). */
+.contact-switcher {
+  width: min(100%, 520px);
+  height: var(--contact-panel-height, 0px);
+  margin-top: 28px;
+  text-align: left;
+}
+
+/* Pills on the orange: cream with brown text; on hover brown with cream
+   text — the hero pill's light → dark swap, in the closing area's colours. */
+.contact .pill {
+  background: #fffaf0;
+  box-shadow:
+    inset 0 0 0 1px rgba(59, 34, 0, 0.1),
+    0 8px 22px rgba(90, 45, 0, 0.16);
+  color: var(--orange-ink);
+}
+
+.contact .pill:hover,
+.contact .pill:focus-visible {
+  background-color: var(--orange-ink);
+  box-shadow: 0 12px 28px rgba(59, 34, 0, 0.3);
+  color: #fffaf0;
+}
+
+/* Inside the cream form card the submit pill is brown, turning orange on hover. */
+.contact .form-submit {
+  background: var(--orange-ink);
+  box-shadow: none;
+  color: var(--cream);
+}
+
+.contact .form-submit:hover,
+.contact .form-submit:focus-visible {
+  background-color: var(--orange);
+  box-shadow: 0 10px 24px rgba(232, 137, 12, 0.3);
+  color: var(--orange-ink);
+}
+
+.contact .contact-form {
+  border: 0;
+  background: var(--cream);
+  box-shadow: 0 18px 44px rgba(90, 45, 0, 0.16);
+  color: var(--ink);
+}
+
+/* Underline-only fields read lighter than boxed ones. */
+.contact .contact-form input,
+.contact .contact-form textarea {
+  border: 0;
+  border-bottom: 1px solid rgba(59, 34, 0, 0.22);
+  border-radius: 0;
+  background: transparent;
+  padding: 12px 2px;
+}
+
+.contact .contact-form input:focus,
+.contact .contact-form textarea:focus {
+  border-bottom-color: var(--orange-ink);
+  box-shadow: none;
+}
+
+.contact .contact-form textarea {
+  min-height: 96px;
+}
+
+.form-submit {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.form-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.site-footer {
+  background: var(--footer-bg-end);
+  color: var(--orange-ink);
   font-size: 12px;
+  text-align: center;
 }
 
 .footer-inner {
-  width: min(1080px, 100%);
+  width: min(1080px, calc(100% - 40px));
   margin: 0 auto;
-  border-top: 1px solid var(--line);
-  padding: 36px 0 64px;
+  border-top: 1px solid rgba(59, 34, 0, 0.2);
+  padding: 28px 0 40px;
 }
 
-.footer-socials {
-  display: flex;
-  justify-content: center;
-  gap: 14px;
-  margin-bottom: 22px;
-}
-
-.footer-socials a {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  place-items: center;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: #ffffff;
-  color: #55524d;
-  transition:
-    transform 220ms var(--ease-premium),
-    border-color 220ms var(--ease-premium);
-}
-
-.footer-socials a:hover {
-  transform: translateY(-2px);
-  border-color: rgba(245, 163, 26, 0.5);
-}
-
-.footer-socials svg {
-  width: 18px;
-  height: 18px;
-}
-
-.site-footer p {
-  margin-bottom: 0;
-  font-weight: 400;
+.footer-inner p {
+  margin: 0;
 }
 
 .video-modal {
@@ -1745,6 +2055,17 @@ h1 span {
   width: 100%;
   height: 100%;
   border: 0;
+}
+
+/* Vimeo letterboxes its video inside the iframe and fills the rest with black.
+   When the box is a fractional number of pixels (every player here is sized by
+   aspect-ratio / vw), the video lands a pixel short and a thin black line shows
+   along an edge — more visible on the rounded corners. YouTube paints no such
+   edge. Over-scanning the Vimeo iframe by ~1% hides it; every container here
+   clips (overflow: hidden), so nothing spills out. */
+.ambient-player iframe[src*="player.vimeo.com"],
+.video-frame iframe[src*="player.vimeo.com"] {
+  transform: scale(1.012);
 }
 
 .video-modal.is-portrait .video-frame {
@@ -2123,43 +2444,9 @@ h1 span {
   }
 }
 
-@media (max-width: 1100px) {
-  .about {
-    grid-template-columns: 1fr;
-    gap: 56px;
-  }
-
-  .about-copy {
-    max-width: 560px;
-    justify-self: start;
-  }
-}
-
 @media (max-width: 900px) {
   .site-header {
     padding: 16px 18px;
-  }
-
-  .hero {
-    padding-top: 96px;
-  }
-
-  .contact,
-  .about {
-    grid-template-columns: 1fr;
-  }
-
-  .contact {
-    gap: 48px;
-  }
-
-  .about {
-    gap: 56px;
-    padding: 104px 0 100px;
-  }
-
-  .workflow p {
-    white-space: normal;
   }
 
   .video-showcase {
@@ -2216,8 +2503,7 @@ h1 span {
     --eyebrow-spacing: 0.28em;
   }
 
-  .eyebrow,
-  .workflow > .eyebrow {
+  .eyebrow {
     margin-bottom: 12px;
   }
 
@@ -2234,281 +2520,9 @@ h1 span {
     width: min(100% - 40px, 1080px);
   }
 
-
-  /* Square hero on phones: the section is exactly 100vw x 100vw. */
-  .hero {
-    min-height: 0;
-    height: auto;
-    aspect-ratio: 1 / 1;
-    padding-top: 0;
-  }
-
-  .hero-media {
-    inset: 0;
-  }
-
-  /* The 16:9 embed covers the square (like object-fit: cover): full height,
-     width kept at 16:9 and centred, so nothing is stretched. */
-  .hero-media iframe {
-    top: 50%;
-    left: 50%;
-    width: 177.78%;
-    min-width: 0;
-    height: 100%;
-    min-height: 0;
-    transform: translate(-50%, -50%);
-  }
-
-  /* Title group keeps its original top-centre anchor; only its size shrinks. */
-  .hero-copy {
-    top: clamp(52px, 15vw, 64px);
-  }
-
-  .hero-copy h1 {
-    margin-bottom: 6px;
-    font-size: clamp(32px, 9.6vw, 40px);
-  }
-
-  .hero-role {
-    font-size: clamp(10px, 3vw, 12px);
-    line-height: 1.35;
-  }
-
-  .hero-bottom {
-    bottom: 10px;
-    gap: 4px;
-    font-size: 8px;
-  }
-
-  .hero-bottom i {
-    height: 16px;
-  }
-
-  /* Keep the mobile page rhythm compact without changing the desktop scale. */
-  /* About: the column is centred in the viewport, its content reads left. */
-  .about {
-    gap: 48px;
-    padding: 72px 0 68px;
-    text-align: left;
-  }
-
-  .about-copy,
-  .workflow {
-    width: 100%;
-    max-width: 480px;
-    justify-self: center;
-  }
-
-  .stats {
-    margin-top: 28px;
-    padding-top: 20px;
-  }
-
-  .stats div {
-    align-items: flex-start;
-    gap: 6px;
-  }
-
-  .about h2,
-  .contact h2 {
-    font-size: clamp(30px, 8.6vw, 38px);
-    line-height: 1.08;
-  }
-
-  .about h2 {
-    margin-bottom: 20px;
-  }
-
-  .workflow h2 {
-    margin-bottom: 14px;
-    font-size: clamp(24px, 7vw, 28px);
-  }
-
-  .about h2 > span,
-  .about h2 strong {
-    white-space: normal;
-  }
-
-  .about-copy > p:not(.eyebrow),
-  .contact-copy > p:not(.eyebrow) {
-    font-size: 15px;
-    line-height: 1.6;
-  }
-
-  .stats {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-  }
-
-  .stats dt {
-    font-size: 10px;
-    letter-spacing: 0.1em;
-  }
-
-  .stats dd {
-    font-size: clamp(24px, 7vw, 28px);
-  }
-
-  /* Phone: a 6-column track grid serves both layouts.
-     Default 2×2 — every card spans 3 columns.
-     Expanded 1+3 — the open card spans all 6 and is lifted to the top with
-     `order`; the other three span 2 each, keeping their relative DOM order. */
-  .workflow ol {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .workflow li {
-    --card-gap: clamp(6px, 2.2vw, 10px);
-    position: relative;
-    display: grid;
-    grid-column: span 3;
-    grid-template-areas:
-      "num title toggle"
-      "desc desc desc";
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    column-gap: var(--card-gap);
-    row-gap: 0;
-    min-height: 0;
-    padding: clamp(14px, 4.2vw, 17px) clamp(11px, 3.6vw, 15px);
-    overflow: hidden;
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  /* Flatten the text wrapper so title/description join the card's grid. */
-  .workflow li > div {
-    display: contents;
-  }
-
-  .workflow li > span {
-    grid-area: num;
-  }
-
-  .workflow h3 {
-    grid-area: title;
-  }
-
-  .workflow p {
-    grid-area: desc;
-  }
-
-  .workflow-toggle {
-    grid-area: toggle;
-  }
-
-  .workflow ol.has-expanded li {
-    grid-column: span 2;
-  }
-
-  .workflow ol.has-expanded li.is-expanded {
-    grid-column: 1 / -1;
-    order: -1;
-  }
-
-  /* Compact cards in the row of three: number + "+" on top, title beneath,
-     so titles stay whole on narrow phones. */
-  .workflow ol.has-expanded li:not(.is-expanded) {
-    grid-template-areas:
-      "num toggle"
-      "title title";
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-content: start;
-    row-gap: 8px;
-    padding: clamp(11px, 3.2vw, 14px) clamp(9px, 2.8vw, 12px);
-  }
-
-  .workflow ol.has-expanded li:not(.is-expanded) > span {
-    font-size: clamp(16px, 4.6vw, 18px);
-  }
-
-  .workflow ol.has-expanded li:not(.is-expanded) h3 {
-    font-size: clamp(12px, 3.5vw, 14px);
-  }
-
-  .workflow li:hover {
-    transform: none;
-    border-color: var(--line);
-    box-shadow: 0 7px 20px rgba(37, 32, 24, 0.03);
-  }
-
-  .workflow li.is-expanded {
-    z-index: 1;
-    border-color: rgba(245, 163, 26, 0.42);
-  }
-
-  .workflow li:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  .workflow li span {
-    font-size: clamp(17px, 5vw, 20px);
-  }
-
-  .workflow h3 {
-    margin-bottom: 0;
-    font-size: clamp(12.5px, 3.9vw, 15px);
-    line-height: 1.2;
-  }
-
-  /* Collapsed cards show only number + title; the description takes no space. */
-  .workflow p {
-    display: none;
-    font-size: 13px;
-    line-height: 1.45;
-  }
-
-  .workflow li.is-expanded p {
-    display: block;
-    margin-top: 12px;
-  }
-
-  .workflow-toggle {
-    position: relative;
-    display: block;
-    width: 11px;
-    height: 11px;
-    color: var(--muted);
-    opacity: 0.75;
-    transition:
-      color 300ms var(--ease-premium),
-      opacity 300ms var(--ease-premium);
-  }
-
-  .workflow-toggle::before,
-  .workflow-toggle::after {
-    position: absolute;
-    top: 50%;
-    left: 0;
-    width: 100%;
-    height: 1.5px;
-    margin-top: -0.75px;
-    border-radius: 1px;
-    background: currentColor;
-    content: "";
-    transition: transform 380ms var(--ease-premium);
-  }
-
-  .workflow-toggle::after {
-    transform: rotate(90deg);
-  }
-
-  .workflow li.is-expanded .workflow-toggle {
-    color: var(--accent);
-    opacity: 1;
-  }
-
-  .workflow li.is-expanded .workflow-toggle::after {
-    transform: rotate(180deg);
-  }
-
   .category-heading h3 {
     margin-bottom: 12px;
-    font-size: clamp(28px, 8.2vw, 34px);
-    line-height: 1.05;
+    font-size: clamp(32px, 9.4vw, 40px);
   }
 
   .category-description {
@@ -2628,17 +2642,6 @@ h1 span {
     padding-left: 0;
   }
 
-  .contact-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .contact-actions .primary-link,
-  .email-link {
-    width: 100%;
-    justify-content: center;
-  }
-
   .contact-form {
     padding: 22px;
   }
@@ -2651,37 +2654,6 @@ h1 span {
     font-size: 21px;
   }
 
-  .contact-links {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-  }
-
-  .contact-links a {
-    min-height: 70px;
-    justify-content: center;
-    padding: 10px;
-  }
-
-  .contact-links .social-card-main {
-    gap: 8px;
-    min-width: 0;
-  }
-
-  .contact-links .social-icon {
-    width: 36px;
-    height: 36px;
-    flex-basis: 36px;
-    border-radius: 10px;
-  }
-
-  .contact-links strong {
-    font-size: 13px;
-  }
-
-  .contact-links .external-icon {
-    display: none;
-  }
-
   .work {
     padding: 68px 0 72px;
   }
@@ -2692,36 +2664,6 @@ h1 span {
 
   .category-heading {
     margin-bottom: 28px;
-  }
-
-  .contact {
-    gap: 34px;
-    padding: 64px 0 48px;
-  }
-
-  .footer-inner {
-    padding: 28px 0 40px;
-  }
-
-  .site-footer {
-    font-size: 11px;
-  }
-}
-
-/* Very narrow phones: tighten the 2×2 "How I Work" header row so the longest
-   title ("Production") never runs into its "+" indicator. */
-@media (max-width: 350px) {
-  .workflow li {
-    --card-gap: 6px;
-    padding-inline: 10px;
-  }
-
-  .workflow li span {
-    font-size: 16px;
-  }
-
-  .workflow h3 {
-    font-size: 12px;
   }
 }
 

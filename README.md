@@ -35,7 +35,7 @@ video: "https://www.youtube.com/watch?v=VIDEO_ID"
 
 Each section's large featured video is chosen by project id in `index.html`
 (`<div class="showcase-feature" data-feature="commercial-03">`); its URL still comes from the
-registry. The only hardcoded embed left is the hero background — see [EDIT_LOG.md](EDIT_LOG.md) §2.1.
+registry, including the showreel in the About section — see [EDIT_LOG.md](EDIT_LOG.md) §2.1.
 
 ## Deploy
 
