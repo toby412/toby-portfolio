@@ -596,6 +596,17 @@ p {
     #c9c7c2 65%,
     #a9a7a2 100%
   );
+  /* Safari fix: the stage's overflow: hidden below doesn't reliably clip in
+     WebKit. The stage is sticky, so it gets its own compositing layer, and its
+     moving children (the transformed .reel-slide, the Vimeo iframe) are
+     composited too. WebKit can then paint the slid-down showreel past the
+     stage's bottom edge, and because it is positioned it paints over the
+     (non-positioned) Works section as the pin releases. Clipping again at the
+     section, which scrolls normally, stops that. overflow: clip (unlike
+     hidden) doesn't create a scroll container, so the sticky pin keeps
+     working, and it doesn't clip the position: fixed play cursor. In Chrome
+     nothing reaches past this edge, so it looks the same. */
+  overflow: clip;
 }
 
 .reel-stage {
@@ -885,6 +896,7 @@ p {
      their final values and the video sits full width under them. */
   .reel {
     height: auto;
+    overflow: visible; /* not pinned on phones; keep the player's shadow as before */
   }
 
   .reel-stage {

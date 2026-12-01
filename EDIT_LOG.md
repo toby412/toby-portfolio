@@ -418,6 +418,19 @@ Recorded, not yet acted on. None is currently breaking the site.
 
 Newest first. Dates are the commit/authoring date.
 
+### 2026-12-01 — Safari: About showreel no longer spills into Works
+
+- **Section affected:** About (pinned showreel) / Works boundary
+- **What changed:** `.reel` now has `overflow: clip` on desktop. It stays `overflow: visible` on phones, which aren't pinned.
+- **Videos:** none
+- **Layout/interaction:** No visual change in Chrome, and the pin and scroll timeline are untouched.
+- **Implementation notes:** The site has no GSAP, ScrollTrigger or pin-spacer. The pin is a CSS sticky `.reel-stage` with `overflow: hidden`.
+  - By the end of the timeline `.reel-slide` (numbers + showreel) is translated down by `--reveal-shift`, about 420px at 1440×900, so it sits mostly below the stage's bottom edge.
+  - WebKit gives the sticky stage its own compositing layer, and the transformed slide and the Vimeo iframe are composited too. Safari doesn't always clip those composited children to the sticky stage's `overflow: hidden`.
+  - As the pin releases, the slid-down showreel (which is positioned) paints over the non-positioned Works section.
+  - The fix is a second clip on the section itself, which scrolls normally. `overflow: clip` doesn't create a scroll container, so `position: sticky` still works (`hidden` would break the pin), and it doesn't clip the `position: fixed` play cursor.
+- **Fixed / reverted:** Do not change `.reel`'s `overflow: clip` to `hidden`, because that kills the sticky pin.
+
 ### 2026-12-01 — About introduction + clients; header hidden on the hero; Culkin piece to Films
 
 - **Section affected:** About; hero; header; Films & Documentary; Brand & Commercial.
