@@ -423,6 +423,19 @@ Recorded, not yet acted on. None is currently breaking the site.
 
 Newest first. Dates are the commit/authoring date.
 
+### 2026-12-02 — About numbers in Abril Fatface, ink fading to grey
+
+- **Section affected:** About (numbers)
+- **What changed:**
+  - The numbers are now set in Abril Fatface, a black-weight Didone serif.
+  - The colour gradient is the hero title's treatment: ink to 52%, easing to warm grey #8f8a7c.
+  - Tracking is -0.03em. The lead/unit labels are unchanged.
+- **Videos:** none
+- **Implementation notes:**
+  - The font is loaded from Google Fonts with `text=0123456789.+M`, so only those glyphs download (a few KB). The fallback is Times New Roman.
+  - Abril has a single weight. Don't set `font-weight: 700/900` on it: the browser would fake a bolder weight, which blurs the hairlines. `font-synthesis: none` guards against that.
+  - Bodoni Moda 900 and Fraunces 900 were previewed and not taken. Bodoni needs `opsz` ~11 at this size, or its hairlines vanish.
+
 ### 2026-12-01 — Phones: About's second paragraph behind "Read more"
 
 - **Section affected:** About (phones only, ≤580px)

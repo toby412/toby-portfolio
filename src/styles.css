@@ -817,14 +817,16 @@ p {
 .reel-stats dd {
   margin: 0;
   padding: 0 0.04em;
-  /* Burnt orange easing to a warm orange: deep enough to hold on the
-     About yellow (a light orange at the bottom washed into it). */
-  background-image: linear-gradient(to bottom, #b85200 8%, #e07f0c 100%);
-  font-family: "Times New Roman", Times, serif;
+  /* Like the hero title: ink, easing into a warm grey toward the bottom. */
+  background-image: linear-gradient(to bottom, var(--ink) 0%, var(--ink) 52%, #8f8a7c 100%);
+  /* Abril Fatface: a black-weight Didone serif. It has one (heavy) weight,
+     so no font-weight is set; that would make the browser fake a bolder one. */
+  font-family: "Abril Fatface", "Times New Roman", Times, serif;
   font-size: clamp(56px, 5.6vw, 88px);
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-synthesis: none;
   line-height: 0.92;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.03em;
   transform: scaleY(1.08);
 }
 
