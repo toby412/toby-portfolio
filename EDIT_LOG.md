@@ -423,6 +423,17 @@ Recorded, not yet acted on. None is currently breaking the site.
 
 Newest first. Dates are the commit/authoring date.
 
+### 2026-12-02 — New link preview image (designed by Toby)
+
+- **Section affected:** Build (Open Graph / Twitter card)
+- **What changed:** `public/og-image.jpg` replaced with Toby's own design: white-to-orange
+  gradient, large white arrow, orange "Point The Way / Toby Yu / Video Editor / Motion Designer".
+  1200×630, 39 KB (was 83 KB). `og:image:alt` updated to match.
+- **Videos:** none
+- **Layout/interaction:** none
+- **Implementation notes:** same file name and dimensions, so the meta tags only needed the alt
+  text. Facebook/LINE cache previews; re-scrape (Facebook Sharing Debugger) to see the new one.
+
 ### 2026-12-02 — About numbers in Abril Fatface, ink fading to grey
 
 - **Section affected:** About (numbers)
