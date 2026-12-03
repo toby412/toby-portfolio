@@ -423,6 +423,18 @@ Recorded, not yet acted on. None is currently breaking the site.
 
 Newest first. Dates are the commit/authoring date.
 
+### 2026-12-03 — Link preview image replaced again (Toby's orange arrows design)
+
+- **Section affected:** Build (Open Graph / Twitter card)
+- **What changed:** `public/og-image.jpg` is now Toby's second design: orange background with
+  yellow arrow strokes, black "PORTFOLIO" top left and "Point The Way / Toby Yu Video Editor /
+  Motion Graphic Designer" bottom left. Source was 5000×2625 (984 KB); downscaled with Lanczos to
+  1200×630, JPEG q88 progressive, 60 KB. `og:image:alt` updated.
+- **Videos:** none
+- **Layout/interaction:** none
+- **Implementation notes:** same file name and size, so only the alt text changed in `index.html`.
+  Platforms cache previews: re-scrape with Facebook Sharing Debugger / LinkedIn Post Inspector.
+
 ### 2026-12-02 — New link preview image (designed by Toby)
 
 - **Section affected:** Build (Open Graph / Twitter card)
